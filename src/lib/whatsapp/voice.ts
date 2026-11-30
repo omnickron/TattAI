@@ -180,6 +180,9 @@ export async function sendVoiceMemo(
   if (lead.whatsappOptOut)
     throw new VoiceError("Der Kunde hat WhatsApp-Nachrichten abbestellt (Opt-out).");
   if (!lead.phoneE164 || !lead.phoneValid) throw new VoiceError("Keine gültige Telefonnummer.");
+  // Handled by hand: no automatic voice memo in the middle of the conversation
+  if (!lead.botEnabled)
+    throw new VoiceError("Der Kontakt wird manuell betreut – keine automatische Sprachnachricht.");
   if (!replyWindow(lead.lastInboundAt, now).open)
     throw new VoiceError(
       "Sprachnachrichten gehen nur innerhalb von 24 Stunden nach der letzten Nachricht des Kunden.",
