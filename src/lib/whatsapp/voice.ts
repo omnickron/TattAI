@@ -21,6 +21,12 @@ const MEDIA_MAX_AGE_MS = 25 * 24 * 3600_000;
 
 export class VoiceError extends Error {}
 
+/**
+ * Upload type for voice notes. Meta needs the codec: a bare "audio/ogg" is accepted on
+ * upload but the delivery then fails with 131053 (media upload error).
+ */
+export const VOICE_UPLOAD_MIME = "audio/ogg; codecs=opus";
+
 /** ffmpeg arguments: any audio → mono ogg/opus at 48 kHz (WhatsApp voice note). */
 export function voiceConvertArgs(input: string, output: string) {
   return [
@@ -139,7 +145,7 @@ async function mediaIdFor(
   const data = await readFile(voiceFilePath(memo.storagePath, dir));
   const id = await whatsapp.uploadMedia({
     data,
-    mimeType: "audio/ogg",
+    mimeType: VOICE_UPLOAD_MIME,
     fileName: "sprachnachricht.ogg",
   });
   await prisma.voiceMemo.update({

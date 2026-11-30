@@ -37,6 +37,7 @@ const hasFfmpeg = (() => {
 class FakeWhatsApp implements WhatsAppClient {
   readonly mock = true;
   uploads = 0;
+  mimeTypes: string[] = [];
   audio: Array<{ to: string; mediaId: string; voice: boolean }> = [];
   async sendTemplate() {
     return { messageId: "t" };
@@ -50,7 +51,8 @@ class FakeWhatsApp implements WhatsAppClient {
   async updateTemplate() {
     return { status: "APPROVED" as const };
   }
-  async uploadMedia() {
+  async uploadMedia(file: { mimeType: string }) {
+    this.mimeTypes.push(file.mimeType);
     this.uploads++;
     return `media-${this.uploads}`;
   }
@@ -168,6 +170,8 @@ describe("voice memos", () => {
       dir,
     });
     expect(wa.audio).toEqual([{ to: "+4915112345678", mediaId: "media-1", voice: true }]);
+    // Meta needs the codec, otherwise the delivery fails with 131053
+    expect(wa.mimeTypes).toEqual(["audio/ogg; codecs=opus"]);
     expect([msg.body, msg.voiceMemoId, msg.direction]).toEqual([
       "🎤 Sprachnachricht: Begrüßung",
       m.id,
