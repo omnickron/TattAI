@@ -226,6 +226,17 @@ describe("voice memos", () => {
     ]);
   });
 
+  it("drops planned voice memos for contacts handled by hand", async () => {
+    const m = await memo();
+    const l = await lead({ lastInboundAt: new Date(NOW.getTime() - 60_000), botEnabled: false });
+    await prisma.voiceMemoSend.create({
+      data: { leadId: l.id, voiceMemoId: m.id, dedupeKey: `first-reply:${l.id}` },
+    });
+    expect(await processVoiceMemoSends(prisma, wa, NOW, dir)).toEqual({ sent: 0 });
+    expect(wa.audio).toHaveLength(0);
+    expect((await prisma.voiceMemoSend.findFirstOrThrow()).status).toBe("CANCELLED");
+  });
+
   it("does not send after an opt-out or when switched off", async () => {
     const m = await memo();
     await lead();
