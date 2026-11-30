@@ -207,6 +207,11 @@ model Lead {
   // New customer message while the contact is handled by hand (bot off); cleared when
   // someone opens the contact
   manualUnreadAt          DateTime?
+  // Admin pin board on the overview: note (e.g. "Anrufen wegen …") and optional day
+  pinnedAt                DateTime?
+  pinNote                 String?
+  pinDueOn                DateTime? @db.Date
+  pinnedById              String?
 
   // Created by the bot test (AI test customers); hidden everywhere, deleted after the run
   isTest Boolean @default(false)

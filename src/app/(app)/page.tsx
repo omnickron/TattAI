@@ -9,6 +9,8 @@ import { isOperator } from "@/lib/auth/operator";
 import { WorkerStatus } from "./operator/worker-status";
 import { ActionButton } from "./admin/billing/buttons";
 import { resolveHandover } from "./handover-actions";
+import { unpinLeadAction } from "./leads/[id]/actions";
+import { formatDay } from "@/lib/leads/pins";
 import { OutcomeForm } from "@/components/outcome-form";
 import { recordFollowUpAction } from "./consultations/actions";
 import { loadDashboard } from "@/lib/dashboard";
@@ -178,6 +180,45 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
           {data.sending.reason ? `${data.sending.reason}. ` : ""}Neue Leads werden erst
           angeschrieben, wenn er läuft. Zu den WhatsApp-Einstellungen →
         </Link>
+      )}
+
+      {/* Admin pin board: customers pinned with a note */}
+      {data.pinned.length > 0 && (
+        <Card className="border-amber-300 bg-amber-50/60 dark:border-amber-900 dark:bg-amber-950/30">
+          <SectionTitle count={data.pinned.length}>📌 Angepinnt</SectionTitle>
+          <ul className="space-y-2">
+            {data.pinned.map((p) => {
+              const day = p.pinDueOn?.toISOString().slice(0, 10) ?? null;
+              const due = day !== null && day <= today;
+              return (
+                <li key={p.id} className="flex items-center gap-2 rounded-lg bg-surface pr-3">
+                  <Link
+                    href={`/leads/${p.id}`}
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-3 hover:bg-muted"
+                  >
+                    <Initials name={p.name} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{p.name}</span>
+                      <span className="block text-sm text-ink">{p.pinNote}</span>
+                    </span>
+                    {day && (
+                      <Badge tone={due ? "red" : "gray"}>
+                        {day < today ? "überfällig · " : day === today ? "heute · " : ""}
+                        {formatDay(day)}
+                      </Badge>
+                    )}
+                  </Link>
+                  <ActionButton
+                    action={unpinLeadAction.bind(null, p.id)}
+                    confirm={`Pin für ${p.name} als erledigt markieren?`}
+                  >
+                    Erledigt
+                  </ActionButton>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
       )}
 
       {/* New messages from contacts handled by hand – until someone opens the contact */}
