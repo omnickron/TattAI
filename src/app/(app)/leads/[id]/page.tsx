@@ -10,7 +10,8 @@ import { prisma } from "@/lib/db";
 import { formatDateTime, formatPhone } from "@/lib/format";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_ORDER, PLATFORM_LABELS } from "@/lib/labels";
 import { getLeadForUser } from "@/lib/leads/queries";
-import { addLeadNote, deleteLead, updateLead } from "./actions";
+import { ActionButton } from "../../admin/billing/buttons";
+import { addLeadNote, deleteLead, pinLeadAction, unpinLeadAction, updateLead } from "./actions";
 import { ChatSection } from "./chat";
 import { TattooAppointments } from "./tattoo-appointments";
 import { TattooIdea } from "./tattoo-idea";
@@ -50,6 +51,7 @@ export default async function LeadPage({ params, searchParams }: PageProps<"/lea
       <div className="mb-5 mt-2 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{lead.name}</h1>
         <LeadStatusBadge status={lead.status} />
+        {lead.pinnedAt && <Badge tone="amber">📌 Angepinnt</Badge>}
         {!lead.botEnabled && (
           <a href="#chat">
             <Badge tone="violet">Manuell betreut</Badge>
@@ -189,6 +191,52 @@ export default async function LeadPage({ params, searchParams }: PageProps<"/lea
               )}
             </dl>
           </Card>
+
+          {isAdmin && (
+            <Card
+              className={
+                lead.pinnedAt ? "border-amber-300 bg-amber-50/60 dark:bg-amber-950/30" : undefined
+              }
+            >
+              <CardTitle
+                action={
+                  lead.pinnedAt ? (
+                    <ActionButton
+                      action={unpinLeadAction.bind(null, lead.id)}
+                      confirm="Pin als erledigt markieren?"
+                    >
+                      Erledigt
+                    </ActionButton>
+                  ) : undefined
+                }
+              >
+                📌 {lead.pinnedAt ? "Angepinnt" : "In der Übersicht anpinnen"}
+              </CardTitle>
+              <ActionForm action={pinLeadAction.bind(null, lead.id)}>
+                <Field label="Notiz" htmlFor="pinNote">
+                  <Input
+                    id="pinNote"
+                    name="pinNote"
+                    defaultValue={lead.pinNote ?? ""}
+                    placeholder="z. B. Anrufen wegen Termin"
+                    maxLength={300}
+                    required
+                  />
+                </Field>
+                <Field label="Am (optional)" htmlFor="pinDueOn">
+                  <Input
+                    id="pinDueOn"
+                    name="pinDueOn"
+                    type="date"
+                    defaultValue={lead.pinDueOn?.toISOString().slice(0, 10) ?? ""}
+                  />
+                </Field>
+                <Button type="submit" variant={lead.pinnedAt ? "secondary" : "primary"}>
+                  {lead.pinnedAt ? "Pin ändern" : "Anpinnen"}
+                </Button>
+              </ActionForm>
+            </Card>
+          )}
 
           {isAdmin && (
             <Card>

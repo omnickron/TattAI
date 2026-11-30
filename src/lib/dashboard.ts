@@ -1,5 +1,6 @@
 import { loadHandovers } from "./bot/handover";
 import { loadManualUnread } from "./leads/manual-messages";
+import { loadPinnedLeads } from "./leads/pins";
 import { loadDueFollowUps } from "./outcomes/follow-up";
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
@@ -197,6 +198,7 @@ export async function loadDashboard(user: CurrentUser, now = new Date()) {
     isAdmin,
     tattooerId: user.tattooerProfile?.id ?? null,
   });
+  const pinned = isAdmin ? await loadPinnedLeads(prisma) : [];
   // Admin: automatic WhatsApp messages are switched off or paused while some are waiting
   const sending = isAdmin
     ? await Promise.all([
@@ -216,6 +218,7 @@ export async function loadDashboard(user: CurrentUser, now = new Date()) {
     sending,
     handovers,
     manualUnread,
+    pinned,
     followUps,
     openOutcomes,
     openCount,

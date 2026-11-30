@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db";
 import { APP_TIMEZONE } from "@/lib/format";
 import { LEAD_STATUS_ORDER } from "@/lib/labels";
 import { statusAfterOptOut } from "@/lib/leads/opt-out";
+import { pinLead, unpinLead } from "@/lib/leads/pins";
 import { normalizePhone } from "@/lib/phone";
 import {
   BookingError,
@@ -344,4 +345,34 @@ export async function moveConsultationAction(
   revalidatePath(`/leads/${access.consultation.leadId}`);
   revalidatePath("/calendar");
   return { ok: true, message: "Beratung verschoben. Kalender und Erinnerungen wurden angepasst." };
+}
+
+// ---------------------------------------------------------------------------
+// Admin pin board
+// ---------------------------------------------------------------------------
+
+/** Admin pins a customer to the overview with a note and an optional day. */
+export async function pinLeadAction(
+  leadId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await requireAdmin();
+  const note = String(formData.get("pinNote") ?? "").trim();
+  const due = String(formData.get("pinDueOn") ?? "").trim();
+  if (!note) return { ok: false, message: "Bitte eine Notiz eingeben." };
+  if (due && !isLocalDate(due)) return { ok: false, message: "Ungültiges Datum." };
+  await pinLead(prisma, { leadId, note, dueOn: due || null, userId: user.id });
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/");
+  return { ok: true, message: "Angepinnt – steht jetzt in der Übersicht." };
+}
+
+/** Admin marks a pin as done (removes it from the overview). */
+export async function unpinLeadAction(leadId: string): Promise<ActionState> {
+  const user = await requireAdmin();
+  await unpinLead(prisma, { leadId, userId: user.id });
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/");
+  return { ok: true, message: "Erledigt." };
 }
