@@ -74,6 +74,18 @@ export async function sendBotReply(deps: ReplyDeps, input: { leadId: string; tex
   return sendFreeText(deps, { leadId: input.leadId, text: input.text, author: { bot: true } });
 }
 
+/** Sends the text of a failed message again (a person, from the chat). Bot state unchanged. */
+export async function resendText(
+  deps: ReplyDeps,
+  input: { leadId: string; userId: string; text: string },
+) {
+  return sendFreeText(deps, {
+    leadId: input.leadId,
+    text: input.text,
+    author: { userId: input.userId },
+  });
+}
+
 async function sendFreeText(
   deps: ReplyDeps,
   input: { leadId: string; text: string; author: { userId: string } | { bot: true } },

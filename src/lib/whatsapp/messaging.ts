@@ -832,7 +832,11 @@ export async function retryFailedOutbound(
   });
   for (const o of failed) {
     await prisma.$transaction([
-      prisma.message.updateMany({ where: { outboundId: o.id }, data: { outboundId: null } }),
+      // The failed attempt stays in the chat, marked as sent again
+      prisma.message.updateMany({
+        where: { outboundId: o.id },
+        data: { outboundId: null, resentAt: now },
+      }),
       prisma.outboundMessage.update({
         where: { id: o.id },
         data: {
