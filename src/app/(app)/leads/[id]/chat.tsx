@@ -110,6 +110,10 @@ export function ChatSection({
               className={cn(
                 "max-w-[85%] whitespace-pre-wrap rounded-lg p-2",
                 m.direction === "INBOUND" ? "mr-auto bg-muted" : "ml-auto bg-ink text-paper",
+                // Not delivered: clearly marked (stays in the chat after a resend, but faded)
+                m.direction === "OUTBOUND" &&
+                  m.status === "failed" &&
+                  (m.resentAt ? "opacity-50" : "ring-2 ring-red-500"),
               )}
             >
               {m.body ?? `[${m.templateName ?? "Nachricht"}]`}
@@ -159,7 +163,8 @@ export function ChatSection({
                 )}
               </span>
               {m.direction === "OUTBOUND" && m.status === "failed" && !m.resentAt && (
-                <span className="mt-1 flex justify-end">
+                // The button keeps its own colours on the dark bubble
+                <span className="mt-2 flex justify-end whitespace-normal text-ink">
                   <ActionButton action={resendMessageAction.bind(null, m.id)}>
                     Erneut senden
                   </ActionButton>

@@ -27,7 +27,12 @@ export class VoiceError extends Error {}
  */
 export const VOICE_UPLOAD_MIME = "audio/ogg; codecs=opus";
 
-/** ffmpeg arguments: any audio → mono ogg/opus at 48 kHz (WhatsApp voice note). */
+/**
+ * ffmpeg arguments: any audio → mono ogg/opus at 48 kHz (WhatsApp voice note), without
+ * the source's metadata. Tags of an iPhone recording (e.g. "major_brand=M4A") otherwise
+ * end up in the ogg file, and Meta no longer recognises it as audio (131053:
+ * "on processing it is of type application/octet-stream").
+ */
 export function voiceConvertArgs(input: string, output: string) {
   return [
     "-hide_banner",
@@ -36,6 +41,14 @@ export function voiceConvertArgs(input: string, output: string) {
     "-y",
     "-i",
     input,
+    "-map",
+    "0:a:0",
+    "-map_metadata",
+    "-1",
+    "-fflags",
+    "+bitexact",
+    "-flags:a",
+    "+bitexact",
     "-vn",
     "-ac",
     "1",
@@ -49,6 +62,45 @@ export function voiceConvertArgs(input: string, output: string) {
     "voip",
     output,
   ];
+}
+
+/** ffmpeg arguments: copy the opus audio into a fresh ogg file without any metadata. */
+export function voiceCleanArgs(input: string, output: string) {
+  return [
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-y",
+    "-i",
+    input,
+    "-map",
+    "0:a:0",
+    "-map_metadata",
+    "-1",
+    "-c:a",
+    "copy",
+    "-fflags",
+    "+bitexact",
+    output,
+  ];
+}
+
+/** File content for the upload to Meta: metadata stripped (also from older recordings). */
+async function cleanVoiceFile(file: string, ffmpeg = "ffmpeg") {
+  const out = `${file}.${randomUUID()}.clean.ogg`;
+  try {
+    await run(ffmpeg, voiceCleanArgs(file, out), { timeout: 60_000 });
+    return await readFile(out);
+  } catch (err) {
+    const text = err instanceof Error ? err.message : String(err);
+    throw new VoiceError(
+      /ENOENT/.test(text)
+        ? "Senden nicht möglich: ffmpeg fehlt auf dem Server."
+        : "Die Sprachnachricht konnte nicht für WhatsApp vorbereitet werden.",
+    );
+  } finally {
+    await rm(out, { force: true });
+  }
 }
 
 /** Seconds of an ffmpeg/ffprobe duration line ("Duration: 00:00:12.34"). */
@@ -133,6 +185,7 @@ async function mediaIdFor(
   },
   now: Date,
   dir?: string,
+  ffmpeg?: string,
 ) {
   if (
     memo.waMediaId &&
@@ -142,7 +195,7 @@ async function mediaIdFor(
     return memo.waMediaId;
   if (!whatsapp.uploadMedia)
     throw new VoiceError("Sprachnachrichten werden hier nicht unterstützt.");
-  const data = await readFile(voiceFilePath(memo.storagePath, dir));
+  const data = await cleanVoiceFile(voiceFilePath(memo.storagePath, dir), ffmpeg);
   const id = await whatsapp.uploadMedia({
     data,
     mimeType: VOICE_UPLOAD_MIME,
