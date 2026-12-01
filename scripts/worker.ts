@@ -23,6 +23,7 @@ import { notifyMissingOutcomes } from "../src/lib/outcomes/reminders";
 import { refreshIntegrationSettings } from "../src/lib/integrations/store";
 import { failStaleEvalRuns, runBotEval } from "../src/lib/bot/eval/run";
 import { createMediaDownloader, downloadPendingAttachments } from "../src/lib/whatsapp/media";
+import { downloadPendingAudio } from "../src/lib/whatsapp/inbound-audio";
 import {
   recordWorkerCrash,
   recordWorkerStart,
@@ -158,6 +159,8 @@ async function tick() {
     try {
       const media = await downloadPendingAttachments(prisma, createMediaDownloader());
       if (media.stored) console.info("[worker] stored attachments:", media.stored);
+      const audio = await downloadPendingAudio(prisma, createMediaDownloader());
+      if (audio.stored) console.info("[worker] stored customer audio:", audio.stored);
     } catch (err) {
       fail("media", err);
     }

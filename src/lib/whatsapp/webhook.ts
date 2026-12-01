@@ -23,6 +23,7 @@ interface WaMessage {
   button?: { text?: string };
   interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
   image?: { id?: string; caption?: string; mime_type?: string };
+  audio?: { id?: string; mime_type?: string; voice?: boolean };
   document?: { id?: string; caption?: string; filename?: string; mime_type?: string };
 }
 
@@ -66,6 +67,7 @@ function messageText(m: WaMessage): string {
   if (m.interactive?.list_reply?.title) return m.interactive.list_reply.title;
   if (m.image) return m.image.caption ? `[Bild] ${m.image.caption}` : "[Bild]";
   if (m.document) return `[Dokument] ${m.document.filename ?? ""}`.trim();
+  if (m.audio) return "[Sprachnachricht]";
   return `[${m.type ?? "Nachricht"}]`;
 }
 
@@ -103,6 +105,8 @@ async function handleInbound(prisma: PrismaClient, m: WaMessage, now: Date, push
           body,
           status: "received",
           payload: m as unknown as Prisma.InputJsonValue,
+          // Audio is downloaded by the worker for playback in the chat
+          ...(m.audio?.id ? { audioWaMediaId: m.audio.id, audioStatus: "PENDING" } : {}),
           sentAt,
         },
       })
