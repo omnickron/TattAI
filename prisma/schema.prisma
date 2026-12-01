@@ -259,30 +259,39 @@ enum MessageDirection {
 }
 
 model Message {
-  id           String           @id @default(cuid())
-  leadId       String
-  lead         Lead             @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  direction    MessageDirection
-  waMessageId  String?          @unique
-  templateName String?
-  body         String?
+  id             String           @id @default(cuid())
+  leadId         String
+  lead           Lead             @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  direction      MessageDirection
+  waMessageId    String?          @unique
+  templateName   String?
+  body           String?
   // sent | delivered | read | failed (outbound), received (inbound)
-  status       String?
-  errorCode    Int?
-  payload      Json?
-  outboundId   String?          @unique
-  outbound     OutboundMessage? @relation(fields: [outboundId], references: [id], onDelete: SetNull)
+  status         String?
+  errorCode      Int?
+  // Meta's explanation of a delivery error (title and details)
+  errorDetail    String?
+  payload        Json?
+  outboundId     String?          @unique
+  outbound       OutboundMessage? @relation(fields: [outboundId], references: [id], onDelete: SetNull)
   // Set for manual replies written in the app (null = automatic or inbound)
-  sentById     String?
-  sentBy       User?            @relation(fields: [sentById], references: [id], onDelete: SetNull)
+  sentById       String?
+  sentBy         User?            @relation(fields: [sentById], references: [id], onDelete: SetNull)
   // Written by the chatbot via the bot API
-  sentByBot    Boolean          @default(false)
-  attachments  LeadAttachment[]
+  sentByBot      Boolean          @default(false)
+  attachments    LeadAttachment[]
   // Voice memo sent with this message (for playback in the chat)
-  voiceMemoId  String?
-  voiceMemo    VoiceMemo?       @relation(fields: [voiceMemoId], references: [id], onDelete: SetNull)
-  sentAt       DateTime         @default(now())
-  createdAt    DateTime         @default(now())
+  voiceMemoId    String?
+  voiceMemo      VoiceMemo?       @relation(fields: [voiceMemoId], references: [id], onDelete: SetNull)
+  // Audio/voice message from the customer: downloaded by the worker and converted to
+  // m4a (plays in every browser); PENDING | STORED | FAILED
+  audioWaMediaId String?
+  audioPath      String?
+  audioStatus    String?
+  audioAttempts  Int              @default(0)
+  audioError     String?
+  sentAt         DateTime         @default(now())
+  createdAt      DateTime         @default(now())
 
   @@index([leadId, sentAt])
 }

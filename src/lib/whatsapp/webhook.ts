@@ -23,6 +23,7 @@ interface WaMessage {
   button?: { text?: string };
   interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
   image?: { id?: string; caption?: string; mime_type?: string };
+  audio?: { id?: string; mime_type?: string; voice?: boolean };
   document?: { id?: string; caption?: string; filename?: string; mime_type?: string };
 }
 
@@ -30,7 +31,12 @@ interface WaStatus {
   id: string;
   status: "sent" | "delivered" | "read" | "failed" | string;
   timestamp?: string;
-  errors?: Array<{ code?: number; title?: string; message?: string }>;
+  errors?: Array<{
+    code?: number;
+    title?: string;
+    message?: string;
+    error_data?: { details?: string };
+  }>;
 }
 
 interface WaChange {
@@ -66,6 +72,7 @@ function messageText(m: WaMessage): string {
   if (m.interactive?.list_reply?.title) return m.interactive.list_reply.title;
   if (m.image) return m.image.caption ? `[Bild] ${m.image.caption}` : "[Bild]";
   if (m.document) return `[Dokument] ${m.document.filename ?? ""}`.trim();
+  if (m.audio) return "[Sprachnachricht]";
   return `[${m.type ?? "Nachricht"}]`;
 }
 
@@ -103,6 +110,8 @@ async function handleInbound(prisma: PrismaClient, m: WaMessage, now: Date, push
           body,
           status: "received",
           payload: m as unknown as Prisma.InputJsonValue,
+          // Audio is downloaded by the worker for playback in the chat
+          ...(m.audio?.id ? { audioWaMediaId: m.audio.id, audioStatus: "PENDING" } : {}),
           sentAt,
         },
       })
@@ -194,9 +203,17 @@ async function handleStatus(prisma: PrismaClient, s: WaStatus, now: Date) {
   const rank = STATUS_RANK[s.status] ?? 0;
   if (rank > (STATUS_RANK[message.status ?? ""] ?? 0)) {
     const code = s.errors?.[0]?.code ?? null;
+    const e = s.errors?.[0];
+    // Meta's own words, e.g. why a media file could not be delivered
+    const detail = e
+      ? [e.title ?? e.message, e.error_data?.details]
+          .filter((x, i, all) => x && all.indexOf(x) === i)
+          .join(" – ")
+          .slice(0, 500) || null
+      : null;
     await prisma.message.update({
       where: { id: message.id },
-      data: { status: s.status, errorCode: code },
+      data: { status: s.status, errorCode: code, errorDetail: detail },
     });
     if (s.status === "failed") {
       if (message.outboundId) {

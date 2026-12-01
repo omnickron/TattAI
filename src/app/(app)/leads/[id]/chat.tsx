@@ -16,11 +16,13 @@ type ChatMessage = {
   templateName: string | null;
   status: string | null;
   errorCode: number | null;
+  errorDetail?: string | null;
   sentAt: Date;
   sentBy: { name: string } | null;
   sentByBot: boolean;
   voiceMemoId?: string | null;
   voiceMemo?: { transcript: string | null } | null;
+  audioStatus?: string | null;
 };
 
 type Planned = {
@@ -118,6 +120,24 @@ export function ChatSection({
                   className="mt-1 h-8 w-full max-w-64"
                 />
               )}
+              {m.audioStatus === "STORED" && (
+                <audio
+                  controls
+                  preload="none"
+                  src={`/api/messages/${m.id}/audio`}
+                  className="mt-1 h-8 w-full max-w-64"
+                />
+              )}
+              {m.audioStatus === "PENDING" && (
+                <span className="mt-1 block text-xs opacity-70">
+                  Wird geladen – gleich hier abspielbar (Seite neu laden).
+                </span>
+              )}
+              {m.audioStatus === "FAILED" && (
+                <span className="mt-1 block text-xs text-red-600">
+                  Die Sprachnachricht konnte nicht geladen werden.
+                </span>
+              )}
               {m.voiceMemo?.transcript && (
                 <span className="mt-1 block text-xs italic opacity-80">
                   „{m.voiceMemo.transcript}“
@@ -132,6 +152,7 @@ export function ChatSection({
                   m.status &&
                   ` · ${MESSAGE_STATUS_LABELS[m.status] ?? m.status}`}
                 {m.errorCode && ` (Fehler ${m.errorCode})`}
+                {m.errorDetail && <span className="block">Meta: {m.errorDetail}</span>}
               </span>
             </li>
           ))}
