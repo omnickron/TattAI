@@ -31,7 +31,12 @@ interface WaStatus {
   id: string;
   status: "sent" | "delivered" | "read" | "failed" | string;
   timestamp?: string;
-  errors?: Array<{ code?: number; title?: string; message?: string }>;
+  errors?: Array<{
+    code?: number;
+    title?: string;
+    message?: string;
+    error_data?: { details?: string };
+  }>;
 }
 
 interface WaChange {
@@ -198,9 +203,17 @@ async function handleStatus(prisma: PrismaClient, s: WaStatus, now: Date) {
   const rank = STATUS_RANK[s.status] ?? 0;
   if (rank > (STATUS_RANK[message.status ?? ""] ?? 0)) {
     const code = s.errors?.[0]?.code ?? null;
+    const e = s.errors?.[0];
+    // Meta's own words, e.g. why a media file could not be delivered
+    const detail = e
+      ? [e.title ?? e.message, e.error_data?.details]
+          .filter((x, i, all) => x && all.indexOf(x) === i)
+          .join(" – ")
+          .slice(0, 500) || null
+      : null;
     await prisma.message.update({
       where: { id: message.id },
-      data: { status: s.status, errorCode: code },
+      data: { status: s.status, errorCode: code, errorDetail: detail },
     });
     if (s.status === "failed") {
       if (message.outboundId) {

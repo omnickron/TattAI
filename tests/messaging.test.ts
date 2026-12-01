@@ -285,7 +285,15 @@ describe("first contact", () => {
                     {
                       id: first.waMessageId!,
                       status: "failed",
-                      errors: [{ code: 131026, title: "Message undeliverable" }],
+                      errors: [
+                        {
+                          code: 131026,
+                          title: "Message undeliverable",
+                          error_data: {
+                            details: "Receiver is incapable of receiving this message",
+                          },
+                        },
+                      ],
                     },
                   ],
                 },
@@ -312,6 +320,10 @@ describe("first contact", () => {
       orderBy: { sentAt: "asc" },
     });
     expect(chat.map((m) => m.status)).toEqual(["failed", "sent"]);
+    // Meta's explanation is kept for the chat
+    expect(chat[0].errorDetail).toBe(
+      "Message undeliverable – Receiver is incapable of receiving this message",
+    );
     expect(await retryFailedOutbound(prisma, { leadId: l.id }, clock)).toBe(0);
   });
 

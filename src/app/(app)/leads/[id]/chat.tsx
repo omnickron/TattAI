@@ -16,6 +16,7 @@ type ChatMessage = {
   templateName: string | null;
   status: string | null;
   errorCode: number | null;
+  errorDetail?: string | null;
   sentAt: Date;
   sentBy: { name: string } | null;
   sentByBot: boolean;
@@ -151,6 +152,7 @@ export function ChatSection({
                   m.status &&
                   ` · ${MESSAGE_STATUS_LABELS[m.status] ?? m.status}`}
                 {m.errorCode && ` (Fehler ${m.errorCode})`}
+                {m.errorDetail && <span className="block">Meta: {m.errorDetail}</span>}
               </span>
             </li>
           ))}
