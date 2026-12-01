@@ -8,6 +8,7 @@ import { MAX_DELIVERY_ATTEMPTS } from "./deliveries";
 import { runBotTurn, type BrainDeps } from "./brain";
 import { alertAdminsOnce, checkGuard, pauseOnRepeatedErrors } from "./guard";
 import { handOverChat } from "./handover";
+import { sendBotReply } from "../whatsapp/replies";
 import { waitingForIntroMessages } from "../whatsapp/messaging";
 import { quietUntil } from "../whatsapp/throttle";
 import { DEFAULT_TIME_ZONE } from "../time";
@@ -16,6 +17,17 @@ export const BOT_EVENT = "message.received";
 /** Wait this long after the newest message before answering. */
 export const DEBOUNCE_MS = 20_000;
 const MIN = 60_000;
+
+/** Reply when a customer sends a voice message: the bot cannot listen, a person takes over. */
+export const VOICE_HANDOVER_TEXT =
+  "Danke für deine Sprachnachricht! 🙌 Jemand aus unserem Team hört sie sich an und meldet sich so bald wie möglich bei dir.";
+export const VOICE_HANDOVER_REASON = "Sprachnachricht vom Kunden – bitte anhören und antworten";
+
+function hasVoiceMessage(list: Array<{ payload: unknown }>) {
+  return list.some(
+    (d) => (d.payload as { message?: { type?: string } } | null)?.message?.type === "audio",
+  );
+}
 
 export interface BotTiming {
   quietEnabled: boolean;
@@ -66,6 +78,7 @@ export async function processBotInbox(deps: BrainDeps, limit = 10) {
       leadId: true,
       attempts: true,
       createdAt: true,
+      payload: true,
       lead: { select: { lastInboundAt: true } },
     },
   });
@@ -116,6 +129,28 @@ export async function processBotInbox(deps: BrainDeps, limit = 10) {
         );
       await markDone(guard.reason.slice(0, 500));
       result.limited++;
+      continue;
+    }
+
+    // Voice message from the customer: the bot cannot listen – short reply, then a person
+    if (hasVoiceMessage(list)) {
+      let sendError: string | null = null;
+      try {
+        await sendBotReply(deps, { leadId, text: VOICE_HANDOVER_TEXT });
+      } catch (err) {
+        sendError = err instanceof Error ? err.message : String(err);
+      }
+      await handOverChat(deps, leadId, VOICE_HANDOVER_REASON, now);
+      await prisma.botTurn.create({
+        data: {
+          leadId,
+          outcome: sendError ? "error" : "handover",
+          reply: VOICE_HANDOVER_TEXT,
+          error: sendError ?? VOICE_HANDOVER_REASON,
+        },
+      });
+      await markDone(sendError?.slice(0, 500) ?? null);
+      result.handedOver++;
       continue;
     }
 

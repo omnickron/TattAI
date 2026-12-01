@@ -6,7 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { runBotTurn, type BrainClient, type BrainDeps, HANDOVER_TEXT } from "@/lib/bot/brain";
 import { costMicros } from "@/lib/bot/costs";
 import { handOverChat, loadHandovers } from "@/lib/bot/handover";
-import { processBotInbox } from "@/lib/bot/inbox";
+import { processBotInbox, VOICE_HANDOVER_REASON, VOICE_HANDOVER_TEXT } from "@/lib/bot/inbox";
 import { operatorUserIds, type PushPayload, type PushSender } from "@/lib/push";
 import type { CalendarClient, CalendarConnection, CalendarEventInput } from "@/lib/google/calendar";
 import { zonedTimeToUtc } from "@/lib/time";
@@ -344,6 +344,52 @@ describe("bot inbox (worker)", () => {
         ],
       },
     ],
+  });
+
+  it("hands a voice message over to a person without asking Claude", async () => {
+    await processWhatsAppWebhook(prisma, inbound("in1", "Hi"), NOW);
+    await processWhatsAppWebhook(
+      prisma,
+      {
+        object: "whatsapp_business_account",
+        entry: [
+          {
+            changes: [
+              {
+                field: "messages",
+                value: {
+                  messages: [
+                    {
+                      id: "in2",
+                      from: "4915112345678",
+                      type: "audio",
+                      audio: { id: "media-1", mime_type: "audio/ogg; codecs=opus", voice: true },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      },
+      NOW,
+    );
+    await prisma.botDelivery.updateMany({ data: { nextAttemptAt: NOW } });
+    const brain = new ScriptedBrain([]);
+    const later = new Date(NOW.getTime() + 30_000);
+    expect(await processBotInbox({ ...base, brain, now: () => later })).toMatchObject({
+      handedOver: 1,
+    });
+    expect(brain.calls).toHaveLength(0);
+    expect(wa.texts).toEqual([VOICE_HANDOVER_TEXT]);
+    const lead = await prisma.lead.findUniqueOrThrow({ where: { id: leadId } });
+    expect([lead.botEnabled, lead.botDisabledReason, lead.botHandoverNote]).toEqual([
+      false,
+      "BOT_HANDOVER",
+      VOICE_HANDOVER_REASON,
+    ]);
+    const done = await prisma.botDelivery.findMany({ where: { event: "message.received" } });
+    expect(done.every((d) => d.status === "PROCESSED")).toBe(true);
   });
 
   it("waits for a pause, answers several messages once and retries failures", async () => {
