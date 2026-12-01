@@ -38,6 +38,7 @@ class FakeWhatsApp implements WhatsAppClient {
   readonly mock = true;
   uploads = 0;
   mimeTypes: string[] = [];
+  uploaded: Uint8Array[] = [];
   audio: Array<{ to: string; mediaId: string; voice: boolean }> = [];
   async sendTemplate() {
     return { messageId: "t" };
@@ -51,8 +52,9 @@ class FakeWhatsApp implements WhatsAppClient {
   async updateTemplate() {
     return { status: "APPROVED" as const };
   }
-  async uploadMedia(file: { mimeType: string }) {
+  async uploadMedia(file: { mimeType: string; data: Uint8Array }) {
     this.mimeTypes.push(file.mimeType);
+    this.uploaded.push(file.data);
     this.uploads++;
     return `media-${this.uploads}`;
   }
@@ -113,10 +115,41 @@ const inbound = (id: string, text: string) => ({
 beforeEach(async () => {
   await resetDatabase(prisma);
   wa = new FakeWhatsApp();
-  // The fake file the tests send
-  const { mkdirSync, writeFileSync } = await import("node:fs");
+  // The file the tests send: a real ogg/opus note that still carries iPhone (MP4) tags,
+  // like recordings converted before the metadata fix
+  const { mkdirSync, existsSync: exists } = await import("node:fs");
   mkdirSync(path.join(dir, "voice"), { recursive: true });
-  writeFileSync(path.join(dir, "voice", "test.ogg"), "ogg");
+  if (!exists(path.join(dir, "voice", "test.ogg"))) {
+    const m4a = path.join(dir, "voice", "src.m4a");
+    execFileSync("ffmpeg", [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=440:duration=1",
+      "-metadata",
+      "title=iPhone",
+      "-c:a",
+      "aac",
+      m4a,
+    ]);
+    execFileSync("ffmpeg", [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-y",
+      "-i",
+      m4a,
+      "-ac",
+      "1",
+      "-c:a",
+      "libopus",
+      path.join(dir, "voice", "test.ogg"),
+    ]);
+  }
 });
 
 describe("voice memos", () => {
@@ -172,6 +205,12 @@ describe("voice memos", () => {
     expect(wa.audio).toEqual([{ to: "+4915112345678", mediaId: "media-1", voice: true }]);
     // Meta needs the codec, otherwise the delivery fails with 131053
     expect(wa.mimeTypes).toEqual(["audio/ogg; codecs=opus"]);
+    // ... and a file without the source's MP4 tags (else: "application/octet-stream")
+    const sent = Buffer.from(wa.uploaded[0]);
+    expect(sent.subarray(0, 4).toString()).toBe("OggS");
+    expect(sent.includes("M4A")).toBe(false);
+    expect(sent.includes("iPhone")).toBe(false);
+    expect(readFileSync(path.join(dir, "voice", "test.ogg")).includes("M4A")).toBe(true);
     expect([msg.body, msg.voiceMemoId, msg.direction]).toEqual([
       "🎤 Sprachnachricht: Begrüßung",
       m.id,
