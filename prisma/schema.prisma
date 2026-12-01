@@ -271,6 +271,8 @@ model Message {
   errorCode      Int?
   // Meta's explanation of a delivery error (title and details)
   errorDetail    String?
+  // A failed message was sent again (by hand from the chat)
+  resentAt       DateTime?
   payload        Json?
   outboundId     String?          @unique
   outbound       OutboundMessage? @relation(fields: [outboundId], references: [id], onDelete: SetNull)

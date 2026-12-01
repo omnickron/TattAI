@@ -2,7 +2,7 @@ import { Badge, Card, CardTitle, cn } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import { MESSAGE_STATUS_LABELS, OUTBOUND_KIND_LABELS } from "@/lib/whatsapp/labels";
 import { replyWindow } from "@/lib/whatsapp/replies";
-import { retryOutboundAction, sendReplyAction } from "./actions";
+import { resendMessageAction, retryOutboundAction, sendReplyAction } from "./actions";
 import { ActionButton } from "../../admin/billing/buttons";
 import { ReplyForm } from "./reply-form";
 import { BotToggle } from "./bot-toggle";
@@ -17,6 +17,7 @@ type ChatMessage = {
   status: string | null;
   errorCode: number | null;
   errorDetail?: string | null;
+  resentAt?: Date | null;
   sentAt: Date;
   sentBy: { name: string } | null;
   sentByBot: boolean;
@@ -153,7 +154,17 @@ export function ChatSection({
                   ` · ${MESSAGE_STATUS_LABELS[m.status] ?? m.status}`}
                 {m.errorCode && ` (Fehler ${m.errorCode})`}
                 {m.errorDetail && <span className="block">Meta: {m.errorDetail}</span>}
+                {m.resentAt && (
+                  <span className="block">Erneut gesendet am {formatDateTime(m.resentAt)}</span>
+                )}
               </span>
+              {m.direction === "OUTBOUND" && m.status === "failed" && !m.resentAt && (
+                <span className="mt-1 flex justify-end">
+                  <ActionButton action={resendMessageAction.bind(null, m.id)}>
+                    Erneut senden
+                  </ActionButton>
+                </span>
+              )}
             </li>
           ))}
         </ul>

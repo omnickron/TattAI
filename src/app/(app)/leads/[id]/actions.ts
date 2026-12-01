@@ -29,6 +29,7 @@ import { isLocalDate, isQuarterHour, parseTimeOfDay, zonedTimeToUtc } from "@/li
 import { setBotEnabled } from "@/lib/bot/state";
 import { createWhatsAppClient } from "@/lib/whatsapp/client";
 import { cancelQueued, retryFailedOutbound } from "@/lib/whatsapp/messaging";
+import { resendFailedMessage, ResendError } from "@/lib/whatsapp/resend";
 import { deleteLeadFiles } from "@/lib/whatsapp/media";
 import { ReplyError, sendManualReply } from "@/lib/whatsapp/replies";
 
@@ -375,4 +376,30 @@ export async function unpinLeadAction(leadId: string): Promise<ActionState> {
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/");
   return { ok: true, message: "Erledigt." };
+}
+
+/** "Erneut senden" on a failed message in the chat (admin or the lead's tattooer). */
+export async function resendMessageAction(messageId: string): Promise<ActionState> {
+  const user = await requireUser();
+  const m = await prisma.message.findFirst({
+    where: { id: messageId, lead: leadScope(user) },
+    select: { leadId: true },
+  });
+  if (!m) return { ok: false, message: "Nachricht nicht gefunden." };
+  try {
+    const result = await resendFailedMessage(
+      { prisma, whatsapp: createWhatsAppClient() },
+      { messageId, userId: user.id },
+    );
+    revalidatePath(`/leads/${m.leadId}`);
+    return {
+      ok: true,
+      message:
+        result === "queued" ? "Wird erneut gesendet (zur nächsten möglichen Zeit)." : "Gesendet.",
+    };
+  } catch (err) {
+    if (err instanceof ResendError) return { ok: false, message: err.message };
+    console.error("[whatsapp] resend failed:", err);
+    return { ok: false, message: "Senden fehlgeschlagen. Bitte später erneut versuchen." };
+  }
 }

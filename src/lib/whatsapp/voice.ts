@@ -168,6 +168,8 @@ export async function sendVoiceMemo(
     byUserId?: string | null;
     now?: Date;
     dir?: string;
+    /** Sent by a person on purpose (e.g. resend): allowed while handled by hand */
+    byHand?: boolean;
   },
 ) {
   const now = input.now ?? new Date();
@@ -181,7 +183,7 @@ export async function sendVoiceMemo(
     throw new VoiceError("Der Kunde hat WhatsApp-Nachrichten abbestellt (Opt-out).");
   if (!lead.phoneE164 || !lead.phoneValid) throw new VoiceError("Keine gültige Telefonnummer.");
   // Handled by hand: no automatic voice memo in the middle of the conversation
-  if (!lead.botEnabled)
+  if (!lead.botEnabled && !input.byHand)
     throw new VoiceError("Der Kontakt wird manuell betreut – keine automatische Sprachnachricht.");
   if (!replyWindow(lead.lastInboundAt, now).open)
     throw new VoiceError(
