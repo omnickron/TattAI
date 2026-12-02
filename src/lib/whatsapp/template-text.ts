@@ -84,11 +84,12 @@ export function exampleValues(): Record<TemplateVariable, string> {
 
 /** Variables available per purpose (appointment data only exists for reminders). */
 export const ALLOWED_VARIABLES: Record<
-  "FIRST_CONTACT" | "FOLLOW_UP" | "REMINDER" | "AFTER_CONSULTATION",
+  "FIRST_CONTACT" | "FOLLOW_UP" | "REMINDER" | "AFTER_CONSULTATION" | "RECONNECT",
   TemplateVariable[]
 > = {
   FIRST_CONTACT: ["Vorname", "Name", "Studio"],
   FOLLOW_UP: ["Vorname", "Name", "Studio"],
+  RECONNECT: ["Vorname", "Name", "Studio"],
   REMINDER: ["Vorname", "Name", "Studio", "Datum", "Uhrzeit", "Ort", "Tätowierer"],
   AFTER_CONSULTATION: [
     "Vorname",

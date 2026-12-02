@@ -492,6 +492,8 @@ enum TemplatePurpose {
   FOLLOW_UP
   REMINDER
   AFTER_CONSULTATION
+  // Sent by hand from the chat when the 24-hour window is closed
+  RECONNECT
 }
 
 enum TemplateCategory {

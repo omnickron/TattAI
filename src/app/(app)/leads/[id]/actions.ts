@@ -30,6 +30,7 @@ import { setBotEnabled } from "@/lib/bot/state";
 import { createWhatsAppClient } from "@/lib/whatsapp/client";
 import { cancelQueued, retryFailedOutbound } from "@/lib/whatsapp/messaging";
 import { resendFailedMessage, ResendError } from "@/lib/whatsapp/resend";
+import { ReconnectError, sendReconnectTemplate } from "@/lib/whatsapp/reconnect";
 import { deleteLeadFiles } from "@/lib/whatsapp/media";
 import { ReplyError, sendManualReply } from "@/lib/whatsapp/replies";
 
@@ -402,4 +403,35 @@ export async function resendMessageAction(messageId: string): Promise<ActionStat
     console.error("[whatsapp] resend failed:", err);
     return { ok: false, message: "Senden fehlgeschlagen. Bitte später erneut versuchen." };
   }
+}
+
+/** "Wieder anschreiben": sends an approved template when the 24-hour window is closed. */
+export async function sendReconnectAction(
+  leadId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await requireUser();
+  const templateId = String(formData.get("templateId") ?? "");
+  if (!templateId) return { ok: false, message: "Bitte eine Vorlage auswählen." };
+  const lead = await prisma.lead.findFirst({
+    where: { AND: [leadScope(user), { id: leadId }] },
+    select: { id: true },
+  });
+  if (!lead) return { ok: false, message: "Kein Zugriff auf diesen Kontakt." };
+  try {
+    await sendReconnectTemplate(
+      { prisma, whatsapp: createWhatsAppClient() },
+      { leadId, templateId, userId: user.id },
+    );
+  } catch (err) {
+    if (err instanceof ReconnectError) return { ok: false, message: err.message };
+    console.error("[whatsapp] reconnect failed:", err);
+    return { ok: false, message: "Senden fehlgeschlagen. Bitte später erneut versuchen." };
+  }
+  revalidatePath(`/leads/${leadId}`);
+  return {
+    ok: true,
+    message: "Gesendet. Sobald der Kunde antwortet, kannst du hier wieder frei schreiben.",
+  };
 }

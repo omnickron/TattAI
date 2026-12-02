@@ -22,7 +22,7 @@ import {
 const PATH = "/admin/whatsapp/templates";
 
 const createSchema = z.object({
-  purpose: z.enum(["FIRST_CONTACT", "FOLLOW_UP", "REMINDER", "AFTER_CONSULTATION"]),
+  purpose: z.enum(["FIRST_CONTACT", "FOLLOW_UP", "REMINDER", "AFTER_CONSULTATION", "RECONNECT"]),
   name: z.string().trim().toLowerCase(),
   category: z.enum(["UTILITY", "MARKETING"]),
   bodyText: z.string(),

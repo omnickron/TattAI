@@ -444,7 +444,7 @@ const weekdayDate = (tz: string) =>
 const timeOnly = (tz: string) =>
   new Intl.DateTimeFormat("de-DE", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
 
-async function templateValues(
+export async function templateValues(
   deps: MessagingDeps,
   outbound: { leadId: string; consultationId: string | null },
 ): Promise<Partial<Record<TemplateVariable, string>>> {

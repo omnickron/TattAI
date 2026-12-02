@@ -3,6 +3,7 @@ export const PURPOSE_LABELS = {
   FOLLOW_UP: "Nachfassen",
   REMINDER: "Erinnerung",
   AFTER_CONSULTATION: "Nach dem Termin",
+  RECONNECT: "Wieder anschreiben",
 } as const;
 
 export const TEMPLATE_STATUS_LABELS = {

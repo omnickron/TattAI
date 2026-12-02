@@ -1,8 +1,14 @@
-import { Badge, Card, CardTitle, cn } from "@/components/ui";
+import { ActionForm } from "@/components/action-form";
+import { Badge, Button, Card, CardTitle, cn, Field, Select } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import { MESSAGE_STATUS_LABELS, OUTBOUND_KIND_LABELS } from "@/lib/whatsapp/labels";
 import { replyWindow } from "@/lib/whatsapp/replies";
-import { resendMessageAction, retryOutboundAction, sendReplyAction } from "./actions";
+import {
+  resendMessageAction,
+  retryOutboundAction,
+  sendReconnectAction,
+  sendReplyAction,
+} from "./actions";
 import { ActionButton } from "../../admin/billing/buttons";
 import { ReplyForm } from "./reply-form";
 import { BotToggle } from "./bot-toggle";
@@ -43,6 +49,7 @@ export function ChatSection({
   optOut,
   consent,
   lastInboundAt,
+  reconnect,
   hasPhone,
   sendingPaused,
   bot,
@@ -63,6 +70,8 @@ export function ChatSection({
   optOut: boolean;
   consent: boolean;
   lastInboundAt: Date | null;
+  /** Approved "Wieder anschreiben" templates (text with the customer's values) */
+  reconnect: Array<{ id: string; name: string; preview: string }>;
 }) {
   const messages = [...latestFirst].reverse();
   const reply = replyWindow(lastInboundAt, new Date());
@@ -198,12 +207,39 @@ export function ChatSection({
             <ReplyForm action={sendReplyAction.bind(null, leadId)} />
           </>
         ) : (
-          <p className="text-sm text-ink-soft">
-            {lastInboundAt
-              ? `Das 24-Stunden-Fenster ist seit ${formatDateTime(reply.closesAt)} geschlossen.`
-              : "Der Kunde hat noch nicht geschrieben."}{" "}
-            WhatsApp erlaubt freie Nachrichten erst wieder, wenn der Kunde schreibt.
-          </p>
+          <>
+            <p className="mb-3 text-sm text-ink-soft">
+              {lastInboundAt
+                ? `Das 24-Stunden-Fenster ist seit ${formatDateTime(reply.closesAt)} geschlossen.`
+                : "Der Kunde hat noch nicht geschrieben."}{" "}
+              WhatsApp erlaubt jetzt nur genehmigte Vorlagen. Antwortet der Kunde darauf, kannst du
+              wieder frei schreiben.
+            </p>
+            {reconnect.length > 0 ? (
+              <ActionForm action={sendReconnectAction.bind(null, leadId)}>
+                <Field label="Wieder anschreiben" htmlFor="reconnect-template">
+                  <Select id="reconnect-template" name="templateId" defaultValue={reconnect[0].id}>
+                    {reconnect.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}: {t.preview}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                {bot.enabled && (
+                  <p className="text-xs text-amber-700 dark:text-amber-400">
+                    Damit übernimmst du den Chat – der Bot schaltet sich hier ab.
+                  </p>
+                )}
+                <Button type="submit">Vorlage senden</Button>
+              </ActionForm>
+            ) : (
+              <p className="text-xs text-ink-soft">
+                Noch keine genehmigte Vorlage zum Wieder-Anschreiben. Lege unter WhatsApp → Texte
+                eine Vorlage mit dem Zweck „Wieder anschreiben“ an und reiche sie bei Meta ein.
+              </p>
+            )}
+          </>
         )}
       </div>
 
