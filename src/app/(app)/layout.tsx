@@ -64,6 +64,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           icon: "home",
           badge: handovers + manualUnread + followUps,
         },
+        { href: "/chats", label: "Chats", icon: "whatsapp", badge: manualUnread },
         { href: "/leads", label: "Kontakte", icon: "leads" },
         { href: "/calendar", label: "Kalender", icon: "calendar" },
         {

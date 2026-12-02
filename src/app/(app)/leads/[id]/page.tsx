@@ -10,6 +10,8 @@ import { prisma } from "@/lib/db";
 import { formatDateTime, formatPhone } from "@/lib/format";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_ORDER, PLATFORM_LABELS } from "@/lib/labels";
 import { getLeadForUser } from "@/lib/leads/queries";
+import { reconnectTemplates } from "@/lib/whatsapp/reconnect";
+import { renderTemplate } from "@/lib/whatsapp/template-text";
 import { ActionButton } from "../../admin/billing/buttons";
 import { addLeadNote, deleteLead, pinLeadAction, unpinLeadAction, updateLead } from "./actions";
 import { ChatSection } from "./chat";
@@ -38,6 +40,19 @@ export default async function LeadPage({ params, searchParams }: PageProps<"/lea
   if (lead.manualUnreadAt)
     await prisma.lead.update({ where: { id: lead.id }, data: { manualUnreadAt: null } });
   const isAdmin = user.role === "ADMIN";
+  const studioName =
+    (await prisma.appSettings.findUnique({ where: { id: 1 }, select: { studioName: true } }))
+      ?.studioName || "unser Studio";
+  // "Wieder anschreiben" templates, with the customer's values filled in for the preview
+  const reconnect = (await reconnectTemplates(prisma)).map((t) => ({
+    id: t.id,
+    name: t.name,
+    preview: renderTemplate(t.approvedText ?? "", {
+      Vorname: lead.name.trim().split(/\s+/)[0] || lead.name,
+      Name: lead.name,
+      Studio: studioName,
+    }),
+  }));
   const messaging = await prisma.messagingSettings.findUnique({
     where: { id: 1 },
     select: { pausedAt: true, botGloballyEnabled: true },
@@ -143,6 +158,7 @@ export default async function LeadPage({ params, searchParams }: PageProps<"/lea
             planned={lead.outboundMessages}
             optOut={lead.whatsappOptOut}
             consent={lead.whatsappConsent}
+            reconnect={reconnect}
             lastInboundAt={lead.lastInboundAt}
           />
 
