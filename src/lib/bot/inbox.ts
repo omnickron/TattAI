@@ -8,7 +8,6 @@ import { MAX_DELIVERY_ATTEMPTS } from "./deliveries";
 import { runBotTurn, type BrainDeps } from "./brain";
 import { alertAdminsOnce, checkGuard, pauseOnRepeatedErrors } from "./guard";
 import { handOverChat } from "./handover";
-import { sendBotReply } from "../whatsapp/replies";
 import { waitingForIntroMessages } from "../whatsapp/messaging";
 import { quietUntil } from "../whatsapp/throttle";
 import { DEFAULT_TIME_ZONE } from "../time";
@@ -18,9 +17,7 @@ export const BOT_EVENT = "message.received";
 export const DEBOUNCE_MS = 20_000;
 const MIN = 60_000;
 
-/** Reply when a customer sends a voice message: the bot cannot listen, a person takes over. */
-export const VOICE_HANDOVER_TEXT =
-  "Danke für deine Sprachnachricht! 🙌 Jemand aus unserem Team hört sie sich an und meldet sich so bald wie möglich bei dir.";
+/** A customer's voice message: the bot cannot listen and hands over silently. */
 export const VOICE_HANDOVER_REASON = "Sprachnachricht vom Kunden – bitte anhören und antworten";
 
 function hasVoiceMessage(list: Array<{ payload: unknown }>) {
@@ -132,24 +129,13 @@ export async function processBotInbox(deps: BrainDeps, limit = 10) {
       continue;
     }
 
-    // Voice message from the customer: the bot cannot listen – short reply, then a person
+    // Voice message from the customer: the bot cannot listen – it hands over without a reply
     if (hasVoiceMessage(list)) {
-      let sendError: string | null = null;
-      try {
-        await sendBotReply(deps, { leadId, text: VOICE_HANDOVER_TEXT });
-      } catch (err) {
-        sendError = err instanceof Error ? err.message : String(err);
-      }
       await handOverChat(deps, leadId, VOICE_HANDOVER_REASON, now);
       await prisma.botTurn.create({
-        data: {
-          leadId,
-          outcome: sendError ? "error" : "handover",
-          reply: VOICE_HANDOVER_TEXT,
-          error: sendError ?? VOICE_HANDOVER_REASON,
-        },
+        data: { leadId, outcome: "handover", error: VOICE_HANDOVER_REASON },
       });
-      await markDone(sendError?.slice(0, 500) ?? null);
+      await markDone(null);
       result.handedOver++;
       continue;
     }

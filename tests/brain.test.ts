@@ -6,7 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { runBotTurn, type BrainClient, type BrainDeps, HANDOVER_TEXT } from "@/lib/bot/brain";
 import { costMicros } from "@/lib/bot/costs";
 import { handOverChat, loadHandovers } from "@/lib/bot/handover";
-import { processBotInbox, VOICE_HANDOVER_REASON, VOICE_HANDOVER_TEXT } from "@/lib/bot/inbox";
+import { processBotInbox, VOICE_HANDOVER_REASON } from "@/lib/bot/inbox";
 import { operatorUserIds, type PushPayload, type PushSender } from "@/lib/push";
 import type { CalendarClient, CalendarConnection, CalendarEventInput } from "@/lib/google/calendar";
 import { zonedTimeToUtc } from "@/lib/time";
@@ -346,7 +346,7 @@ describe("bot inbox (worker)", () => {
     ],
   });
 
-  it("hands a voice message over to a person without asking Claude", async () => {
+  it("hands a voice message over to a person silently, without asking Claude", async () => {
     await processWhatsAppWebhook(prisma, inbound("in1", "Hi"), NOW);
     await processWhatsAppWebhook(
       prisma,
@@ -381,7 +381,8 @@ describe("bot inbox (worker)", () => {
       handedOver: 1,
     });
     expect(brain.calls).toHaveLength(0);
-    expect(wa.texts).toEqual([VOICE_HANDOVER_TEXT]);
+    // No reply to the customer: a person answers
+    expect(wa.texts).toEqual([]);
     const lead = await prisma.lead.findUniqueOrThrow({ where: { id: leadId } });
     expect([lead.botEnabled, lead.botDisabledReason, lead.botHandoverNote]).toEqual([
       false,
