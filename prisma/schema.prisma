@@ -207,6 +207,8 @@ model Lead {
   // New customer message while the contact is handled by hand (bot off); cleared when
   // someone opens the contact
   manualUnreadAt          DateTime?
+  // The bot asked once more after the customer went quiet (once per silence)
+  botNudgeAt              DateTime?
   // Admin pin board on the overview: note (e.g. "Anrufen wegen …") and optional day
   pinnedAt                DateTime?
   pinNote                 String?
