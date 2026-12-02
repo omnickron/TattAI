@@ -15,6 +15,7 @@ export const JOB_LABELS: Record<string, string> = {
   settings: "Zugänge laden",
   messaging: "WhatsApp-Versand",
   botInbox: "Bot-Antworten",
+  botNudges: "Bot fragt nach",
   botEvents: "Bot-Schnittstelle",
   calendar: "Kalender-Abgleich",
   media: "Bilder herunterladen",

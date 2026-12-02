@@ -3,10 +3,17 @@ import type {
   MessageCreateParamsNonStreaming,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { runBotTurn, type BrainClient, type BrainDeps, HANDOVER_TEXT } from "@/lib/bot/brain";
+import {
+  runBotTurn,
+  type BrainClient,
+  type BrainDeps,
+  HANDOVER_TEXT,
+  NUDGE_INSTRUCTION,
+} from "@/lib/bot/brain";
 import { costMicros } from "@/lib/bot/costs";
 import { handOverChat, loadHandovers } from "@/lib/bot/handover";
 import { processBotInbox, VOICE_HANDOVER_REASON } from "@/lib/bot/inbox";
+import { dueNudges, processBotNudges } from "@/lib/bot/nudge";
 import { operatorUserIds, type PushPayload, type PushSender } from "@/lib/push";
 import type { CalendarClient, CalendarConnection, CalendarEventInput } from "@/lib/google/calendar";
 import { zonedTimeToUtc } from "@/lib/time";
@@ -662,5 +669,69 @@ describe("handover list", () => {
     expect((await loadHandovers(prisma, scope)).map((h) => h.botHandoverNote)).toEqual([
       "Beschwerde",
     ]);
+  });
+});
+
+describe("bot asks once more after 8 quiet hours", () => {
+  // NOW = Monday 08:00 Berlin; the customer wrote at 23:00, the bot answered right after
+  const customerAt = new Date(NOW.getTime() - 9 * 3600_000);
+  const botAt = new Date(customerAt.getTime() + 60_000);
+
+  async function quietChat(customer = customerAt) {
+    const bot = new Date(customer.getTime() + 60_000);
+    await prisma.message.deleteMany({ where: { leadId } });
+    await prisma.message.createMany({
+      data: [
+        { leadId, direction: "INBOUND", body: "Eine Rose am Unterarm", sentAt: customer },
+        {
+          leadId,
+          direction: "OUTBOUND",
+          body: "Schön! Eher fein oder kräftig?",
+          sentByBot: true,
+          sentAt: bot,
+        },
+      ],
+    });
+    await prisma.lead.update({ where: { id: leadId }, data: { lastInboundAt: customer } });
+  }
+
+  it("nudges once per silence with the nudge instruction", async () => {
+    await quietChat();
+    expect(await dueNudges(prisma, new Date(botAt.getTime() + 7 * 3600_000))).toEqual([]);
+    expect(await dueNudges(prisma, NOW)).toEqual([leadId]);
+
+    const brain = new ScriptedBrain([
+      () => reply([answer("Magst du noch erzählen, wie groß es werden soll?")]),
+    ]);
+    expect(await processBotNudges({ ...base, brain })).toMatchObject({ nudged: 1 });
+    expect(String(brain.calls[0].messages[0].content)).toContain(NUDGE_INSTRUCTION);
+    expect(wa.texts).toEqual(["Magst du noch erzählen, wie groß es werden soll?"]);
+    // Not again for the same silence
+    const later = new Date(NOW.getTime() + 9 * 3600_000);
+    expect(await dueNudges(prisma, later)).toEqual([]);
+  });
+
+  it("does not nudge after a 'later', with a booked consultation, a closed window or at night", async () => {
+    await quietChat();
+    await prisma.botTurn.create({ data: { leadId, outcome: "sent", mode: "rueckzug" } });
+    expect(await dueNudges(prisma, NOW)).toEqual([]);
+    await prisma.botTurn.create({ data: { leadId, outcome: "sent", mode: "beratung" } });
+    expect(await dueNudges(prisma, NOW)).toEqual([leadId]);
+    // Window closes within 30 minutes
+    expect(await dueNudges(prisma, new Date(customerAt.getTime() + 23.7 * 3600_000))).toEqual([]);
+    // Night rest of the bot (22:00–08:00): nothing at 03:00
+    await prisma.messagingSettings.upsert({
+      where: { id: 1 },
+      update: { botQuietEnabled: true, botQuietStart: "22:00", botQuietEnd: "08:00" },
+      create: { id: 1, botQuietEnabled: true, botQuietStart: "22:00", botQuietEnd: "08:00" },
+    });
+    const brain = new ScriptedBrain([]);
+    const night = new Date(NOW.getTime() - 5 * 3600_000);
+    await quietChat(new Date(night.getTime() - 10 * 3600_000));
+    expect(await dueNudges(prisma, night)).toEqual([leadId]);
+    expect(await processBotNudges({ ...base, brain, now: () => night })).toMatchObject({
+      nudged: 0,
+    });
+    expect(brain.calls).toHaveLength(0);
   });
 });

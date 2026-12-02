@@ -16,6 +16,7 @@ import { processVoiceMemoSends } from "../src/lib/whatsapp/voice";
 import { deliverBotEvents, deliveryConfigFromEnv } from "../src/lib/bot/deliveries";
 import { brainConfigFromEnv, createBrainClient } from "../src/lib/bot/brain";
 import { BOT_EVENT, processBotInbox } from "../src/lib/bot/inbox";
+import { processBotNudges } from "../src/lib/bot/nudge";
 import { createPushSender } from "../src/lib/push";
 import { purgeStaleLeads } from "../src/lib/leads/retention";
 import { notifyDueFollowUps } from "../src/lib/outcomes/follow-up";
@@ -136,6 +137,18 @@ async function tick() {
       if (inbox.answered || inbox.handedOver || inbox.failed) console.info("[worker] bot:", inbox);
     } catch (err) {
       fail("botInbox", err);
+    }
+    try {
+      const nudges = await processBotNudges({
+        ...calendarDeps,
+        whatsapp,
+        brain,
+        push,
+        config: brainConfigFromEnv(),
+      });
+      if (nudges.nudged || nudges.silent) console.info("[worker] bot follow-ups:", nudges);
+    } catch (err) {
+      fail("botNudges", err);
     }
   }
   try {

@@ -264,7 +264,11 @@ async function loadChat(deps: BrainDeps, leadId: string, now: Date) {
 }
 type Chat = NonNullable<Awaited<ReturnType<typeof loadChat>>>;
 
-function buildContext(chat: Chat, now: Date, tz: string): string {
+/** Instruction when the customer went quiet and the bot asks once more (see nudge.ts). */
+export const NUDGE_INSTRUCTION =
+  "Der Kunde hat seit über 8 Stunden nicht geantwortet. Frag einmal kurz und locker nach – passend zum Gespräch, ohne Druck und ohne Vorwurf (kein „Hallo nochmal“, kein „Du hast nicht geantwortet“). Biete wenn möglich direkt zwei freie Zeiten an oder frag, ob du welche schicken sollst. Hat der Kunde klar abgesagt oder später gesagt, schreib nichts (leere nachricht).";
+
+function buildContext(chat: Chat, now: Date, tz: string, nudge = false): string {
   const c = chat.consultations[0];
   const lines = [...chat.messages].reverse().map((m) => {
     const who =
@@ -304,7 +308,9 @@ function buildContext(chat: Chat, now: Date, tz: string): string {
     ...lines,
     "</verlauf>",
     "",
-    "Antworte jetzt auf die neuen Nachrichten des Kunden am Ende des Verlaufs.",
+    nudge
+      ? NUDGE_INSTRUCTION
+      : "Antworte jetzt auf die neuen Nachrichten des Kunden am Ende des Verlaufs.",
   ].join("\n");
 }
 
@@ -327,7 +333,11 @@ interface Usage {
   cacheWriteTokens: number;
 }
 
-export async function runBotTurn(deps: BrainDeps, leadId: string): Promise<TurnResult> {
+export async function runBotTurn(
+  deps: BrainDeps,
+  leadId: string,
+  opts: { nudge?: boolean } = {},
+): Promise<TurnResult> {
   const { prisma } = deps;
   const now = (deps.now ?? (() => new Date()))();
   const tz = deps.timeZone ?? DEFAULT_TIME_ZONE;
@@ -368,7 +378,9 @@ export async function runBotTurn(deps: BrainDeps, leadId: string): Promise<TurnR
   let answer = null as Answer | null;
   let handoverReason = null as string | null;
 
-  const messages: BetaMessageParam[] = [{ role: "user", content: buildContext(chat, now, tz) }];
+  const messages: BetaMessageParam[] = [
+    { role: "user", content: buildContext(chat, now, tz, opts.nudge) },
+  ];
   const system = [
     {
       type: "text" as const,
