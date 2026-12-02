@@ -75,7 +75,8 @@ export function introProgress(
       };
     }
     if (row.status === "QUEUED") return { pending: true, next: null, lastSentAt: previous };
-    if (row.status === "SENT" && row.sentAt) previous = row.sentAt;
+    // Went out (also when WhatsApp reported a failure afterwards)
+    if (row.sentAt) previous = row.sentAt;
   }
   return { pending: false, next: null, lastSentAt: previous };
 }
@@ -187,9 +188,7 @@ export async function planMessages(deps: MessagingDeps) {
       take: 1000,
     });
     for (const lead of leads) {
-      const first = lead.outboundMessages.find(
-        (m) => m.kind === "FIRST_CONTACT" && m.status === "SENT" && m.sentAt,
-      );
+      const first = lead.outboundMessages.find((m) => m.kind === "FIRST_CONTACT" && m.sentAt);
       if (!first?.sentAt) continue;
       const { next } = introProgress(introSteps, first.sentAt, lead.outboundMessages);
       if (!next) continue;
@@ -224,7 +223,9 @@ export async function planMessages(deps: MessagingDeps) {
     take: 1000,
   });
   for (const lead of contacted) {
-    const sent = lead.outboundMessages.filter((m) => m.status === "SENT" && m.sentAt);
+    // Went out – also when WhatsApp reported a failure afterwards (else the lead would hang on
+    // "kontaktiert" without follow-ups and never become "keine Antwort")
+    const sent = lead.outboundMessages.filter((m) => m.sentAt);
     const first = sent.find((m) => m.kind === "FIRST_CONTACT");
     if (!first?.sentAt) continue;
     // Follow-ups start after the last opening message
@@ -237,7 +238,7 @@ export async function planMessages(deps: MessagingDeps) {
       const existing = lead.outboundMessages.find(
         (m) => m.kind === "FOLLOW_UP" && m.step === position,
       );
-      if (existing?.status === "SENT" && existing.sentAt) {
+      if (existing?.sentAt) {
         previous = existing.sentAt;
         continue;
       }

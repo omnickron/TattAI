@@ -286,7 +286,7 @@ function buildContext(chat: Chat, now: Date, tz: string, nudge = false): string 
       minute: "2-digit",
     });
     const body = m.voiceMemo
-      ? voiceMemoText(m.voiceMemo)
+      ? voiceMemoText(m.voiceMemo, m.status)
       : m.body?.trim() || (m.templateName ? `[Vorlage ${m.templateName}]` : "[Bild/Datei]");
     return who === "customer"
       ? `[${when}] kunde: <nachricht>${asData(body)}</nachricht>`

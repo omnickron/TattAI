@@ -23,7 +23,8 @@ export default async function VoiceMemosPage() {
     loadMessagingSettings(prisma),
     prisma.message.groupBy({
       by: ["voiceMemoId"],
-      where: { voiceMemoId: { not: null } },
+      // Only sends that reached WhatsApp (failed deliveries do not count)
+      where: { voiceMemoId: { not: null }, status: { in: ["sent", "delivered", "read"] } },
       _count: { _all: true },
     }),
   ]);
@@ -122,6 +123,23 @@ export default async function VoiceMemosPage() {
                       rows={2}
                       maxLength={2000}
                       placeholder="Was wird in der Aufnahme gesagt?"
+                    />
+                    <label
+                      className="block text-xs font-medium text-ink-soft"
+                      htmlFor={`f-${m.id}`}
+                    >
+                      Ersatztext, falls die Sprachnachricht nicht ankommt
+                      <span className="ml-1 font-normal">
+                        (geht dann als Text raus; leer = der Chat wird an euch übergeben)
+                      </span>
+                    </label>
+                    <Textarea
+                      id={`f-${m.id}`}
+                      name="fallbackText"
+                      defaultValue={m.fallbackText ?? ""}
+                      rows={2}
+                      maxLength={1000}
+                      placeholder="z. B. Du hast beim Giveaway den 2. Platz gemacht – 15 % auf dein Tattoo! Hast du schon eine Idee?"
                     />
                     <Button type="submit" variant="secondary">
                       Speichern
