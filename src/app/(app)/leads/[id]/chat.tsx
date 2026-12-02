@@ -53,7 +53,10 @@ export function ChatSection({
   hasPhone,
   sendingPaused,
   bot,
+  panel = false,
 }: {
+  /** Messenger layout (page "Chats"): fills its box, messages scroll, reply area at the bottom */
+  panel?: boolean;
   bot: {
     enabled: boolean;
     globallyEnabled: boolean;
@@ -77,26 +80,45 @@ export function ChatSection({
   const reply = replyWindow(lastInboundAt, new Date());
   const windowOpen = reply.open;
   return (
-    <Card id="chat" className="scroll-mt-24">
-      <CardTitle
-        action={
-          optOut ? (
-            <Badge tone="red">Opt-out</Badge>
-          ) : !consent ? (
-            <Badge tone="amber">ohne Einwilligung</Badge>
-          ) : windowOpen ? (
-            <Badge tone="green">24-h-Fenster offen</Badge>
-          ) : undefined
-        }
+    <Card
+      id="chat"
+      className={cn(
+        "scroll-mt-24",
+        panel && "flex h-full min-h-0 flex-col overflow-hidden p-3 sm:p-4",
+      )}
+    >
+      {!panel && (
+        <CardTitle
+          action={
+            optOut ? (
+              <Badge tone="red">Opt-out</Badge>
+            ) : !consent ? (
+              <Badge tone="amber">ohne Einwilligung</Badge>
+            ) : windowOpen ? (
+              <Badge tone="green">24-h-Fenster offen</Badge>
+            ) : undefined
+          }
+        >
+          Chatverlauf
+        </CardTitle>
+      )}
+      <div
+        className={cn(
+          "flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/60 px-3 py-2",
+          panel ? "mb-2" : "mb-4",
+        )}
       >
-        Chatverlauf
-      </CardTitle>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/60 px-3 py-2">
         <BotToggle
           enabled={bot.enabled}
           action={setBotEnabledAction.bind(null, leadId, !bot.enabled)}
         />
-        <p className="text-xs text-ink-soft">
+        <p
+          className={cn(
+            "text-xs text-ink-soft",
+            // Messenger view on phones: the switch says enough while the bot answers
+            panel && bot.enabled && bot.globallyEnabled && "hidden md:block",
+          )}
+        >
           {!bot.globallyEnabled
             ? "Der Bot ist für alle Chats ausgeschaltet (WhatsApp-Einstellungen)."
             : bot.enabled
@@ -109,81 +131,86 @@ export function ChatSection({
           )}
         </p>
       </div>
-      {messages.length === 0 ? (
-        <p className="text-sm text-ink-soft">Noch keine Nachrichten.</p>
-      ) : (
-        <ul className="space-y-2 text-sm">
-          {messages.map((m) => (
-            <li
-              key={m.id}
-              className={cn(
-                "max-w-[85%] whitespace-pre-wrap rounded-lg p-2",
-                m.direction === "INBOUND" ? "mr-auto bg-muted" : "ml-auto bg-ink text-paper",
-                // Not delivered: clearly marked (stays in the chat after a resend, but faded)
-                m.direction === "OUTBOUND" &&
-                  m.status === "failed" &&
-                  (m.resentAt ? "opacity-50" : "ring-2 ring-red-500"),
-              )}
-            >
-              {m.body ?? `[${m.templateName ?? "Nachricht"}]`}
-              {m.voiceMemoId && (
-                <audio
-                  controls
-                  preload="none"
-                  src={`/api/voice-memos/${m.voiceMemoId}`}
-                  className="mt-1 h-8 w-full max-w-64"
-                />
-              )}
-              {m.audioStatus === "STORED" && (
-                <audio
-                  controls
-                  preload="none"
-                  src={`/api/messages/${m.id}/audio`}
-                  className="mt-1 h-8 w-full max-w-64"
-                />
-              )}
-              {m.audioStatus === "PENDING" && (
-                <span className="mt-1 block text-xs opacity-70">
-                  Wird geladen – gleich hier abspielbar (Seite neu laden).
-                </span>
-              )}
-              {m.audioStatus === "FAILED" && (
-                <span className="mt-1 block text-xs text-red-600">
-                  Die Sprachnachricht konnte nicht geladen werden.
-                </span>
-              )}
-              {m.voiceMemo?.transcript && (
-                <span className="mt-1 block text-xs italic opacity-80">
-                  „{m.voiceMemo.transcript}“
-                </span>
-              )}
-              <span className="mt-1 block text-[11px] opacity-70">
-                {formatDateTime(m.sentAt)}
-                {m.direction === "OUTBOUND" &&
-                  (m.sentBy ? ` · ${m.sentBy.name}` : m.sentByBot ? " · Bot" : " · automatisch")}
-                {m.direction === "OUTBOUND" && m.templateName && ` · ${m.templateName}`}
-                {m.direction === "OUTBOUND" &&
-                  m.status &&
-                  ` · ${MESSAGE_STATUS_LABELS[m.status] ?? m.status}`}
-                {m.errorCode && ` (Fehler ${m.errorCode})`}
-                {m.errorDetail && <span className="block">Meta: {m.errorDetail}</span>}
-                {m.resentAt && (
-                  <span className="block">Erneut gesendet am {formatDateTime(m.resentAt)}</span>
+      {/* In the panel the newest messages are visible first (column-reverse starts at the end) */}
+      <div
+        className={cn(panel && "-mx-1 flex min-h-0 flex-1 flex-col-reverse overflow-y-auto px-1")}
+      >
+        {messages.length === 0 ? (
+          <p className="text-sm text-ink-soft">Noch keine Nachrichten.</p>
+        ) : (
+          <ul className="space-y-2 text-sm">
+            {messages.map((m) => (
+              <li
+                key={m.id}
+                className={cn(
+                  "max-w-[85%] whitespace-pre-wrap rounded-lg p-2",
+                  m.direction === "INBOUND" ? "mr-auto bg-muted" : "ml-auto bg-ink text-paper",
+                  // Not delivered: clearly marked (stays in the chat after a resend, but faded)
+                  m.direction === "OUTBOUND" &&
+                    m.status === "failed" &&
+                    (m.resentAt ? "opacity-50" : "ring-2 ring-red-500"),
                 )}
-              </span>
-              {m.direction === "OUTBOUND" && m.status === "failed" && !m.resentAt && (
-                // The button keeps its own colours on the dark bubble
-                <span className="mt-2 flex justify-end whitespace-normal text-ink">
-                  <ActionButton action={resendMessageAction.bind(null, m.id)}>
-                    Erneut senden
-                  </ActionButton>
+              >
+                {m.body ?? `[${m.templateName ?? "Nachricht"}]`}
+                {m.voiceMemoId && (
+                  <audio
+                    controls
+                    preload="none"
+                    src={`/api/voice-memos/${m.voiceMemoId}`}
+                    className="mt-1 h-8 w-full max-w-64"
+                  />
+                )}
+                {m.audioStatus === "STORED" && (
+                  <audio
+                    controls
+                    preload="none"
+                    src={`/api/messages/${m.id}/audio`}
+                    className="mt-1 h-8 w-full max-w-64"
+                  />
+                )}
+                {m.audioStatus === "PENDING" && (
+                  <span className="mt-1 block text-xs opacity-70">
+                    Wird geladen – gleich hier abspielbar (Seite neu laden).
+                  </span>
+                )}
+                {m.audioStatus === "FAILED" && (
+                  <span className="mt-1 block text-xs text-red-600">
+                    Die Sprachnachricht konnte nicht geladen werden.
+                  </span>
+                )}
+                {m.voiceMemo?.transcript && (
+                  <span className="mt-1 block text-xs italic opacity-80">
+                    „{m.voiceMemo.transcript}“
+                  </span>
+                )}
+                <span className="mt-1 block text-[11px] opacity-70">
+                  {formatDateTime(m.sentAt)}
+                  {m.direction === "OUTBOUND" &&
+                    (m.sentBy ? ` · ${m.sentBy.name}` : m.sentByBot ? " · Bot" : " · automatisch")}
+                  {m.direction === "OUTBOUND" && m.templateName && ` · ${m.templateName}`}
+                  {m.direction === "OUTBOUND" &&
+                    m.status &&
+                    ` · ${MESSAGE_STATUS_LABELS[m.status] ?? m.status}`}
+                  {m.errorCode && ` (Fehler ${m.errorCode})`}
+                  {m.errorDetail && <span className="block">Meta: {m.errorDetail}</span>}
+                  {m.resentAt && (
+                    <span className="block">Erneut gesendet am {formatDateTime(m.resentAt)}</span>
+                  )}
                 </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-4 border-t border-line pt-3">
+                {m.direction === "OUTBOUND" && m.status === "failed" && !m.resentAt && (
+                  // The button keeps its own colours on the dark bubble
+                  <span className="mt-2 flex justify-end whitespace-normal text-ink">
+                    <ActionButton action={resendMessageAction.bind(null, m.id)}>
+                      Erneut senden
+                    </ActionButton>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className={cn("shrink-0 border-t border-line", panel ? "mt-2 pt-2" : "mt-4 pt-3")}>
         {!hasPhone ? (
           <p className="text-sm text-ink-soft">
             Keine gültige WhatsApp-Nummer – Antworten nicht möglich.
@@ -244,10 +271,19 @@ export function ChatSection({
       </div>
 
       {planned.length > 0 && (
-        <div className="mt-4 border-t border-line pt-3">
-          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">
-            Automatische Nachrichten
-          </h3>
+        <details
+          open={!panel}
+          className={cn(
+            "group shrink-0 border-t border-line",
+            panel ? "mt-2 max-h-40 overflow-y-auto pt-2" : "mt-4 pt-3",
+          )}
+        >
+          <summary className="mb-1 cursor-pointer list-none text-xs font-semibold uppercase tracking-wide text-ink-soft [&::-webkit-details-marker]:hidden">
+            Automatische Nachrichten ({planned.length})
+            {planned.some((p) => p.status === "FAILED") && (
+              <span className="ml-2 normal-case text-red-600">fehlgeschlagen</span>
+            )}
+          </summary>
           <ul className="space-y-1 text-sm">
             {planned.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-2">
@@ -273,7 +309,7 @@ export function ChatSection({
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
     </Card>
   );
