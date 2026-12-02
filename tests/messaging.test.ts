@@ -596,6 +596,42 @@ describe("follow-ups", () => {
     );
   });
 
+  it("follows up also when WhatsApp reports the first contact as failed afterwards", async () => {
+    const l = await contactedLead();
+    const first = await prisma.outboundMessage.findFirstOrThrow({ where: { leadId: l.id } });
+    await processWhatsAppWebhook(
+      prisma,
+      {
+        object: "whatsapp_business_account",
+        entry: [
+          {
+            changes: [
+              {
+                field: "messages",
+                value: {
+                  statuses: [
+                    {
+                      id: first.waMessageId!,
+                      status: "failed",
+                      errors: [{ code: 131049, title: "Not delivered (ecosystem)" }],
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      },
+      clock,
+    );
+    expect(
+      (await prisma.outboundMessage.findUniqueOrThrow({ where: { id: first.id } })).status,
+    ).toBe("FAILED");
+    // Before the fix the lead hung on "kontaktiert" without follow-ups
+    clock = at("2026-11-10", "10:00");
+    expect((await planMessages(deps)).planned).toBe(1);
+  });
+
   it("stops when the customer replies", async () => {
     const l = await contactedLead();
     clock = at("2026-11-10", "10:00");

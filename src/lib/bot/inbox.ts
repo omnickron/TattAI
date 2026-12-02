@@ -116,7 +116,9 @@ export async function processBotInbox(deps: BrainDeps, limit = 10) {
     // Safety nets: limits, cost brake, pause – the chat goes to a person without a bot reply
     const guard = await checkGuard(prisma, leadId, now, deps.timeZone);
     if (!guard.ok) {
-      await handOverChat(deps, leadId, guard.reason, now);
+      // Studio-wide limit or pause: the team answers for now, the bot stays on in the chat and
+      // answers again once the limit is over ("Morgen geht es automatisch weiter")
+      await handOverChat(deps, leadId, guard.reason, now, { keepBot: guard.scope === "global" });
       if (guard.scope === "global")
         await alertAdminsOnce(
           prisma,

@@ -15,6 +15,7 @@ import {
 import { processWhatsAppWebhook } from "@/lib/whatsapp/webhook";
 import { botLead } from "@/lib/bot/service";
 import { voiceMemoText } from "@/lib/bot/voice-text";
+import { processVoiceFallbacks } from "@/lib/whatsapp/voice-fallback";
 import type { CalendarClient } from "@/lib/google/calendar";
 import { createTestPrisma, resetDatabase } from "./db";
 
@@ -290,5 +291,87 @@ describe("voice memos", () => {
     await processWhatsAppWebhook(prisma, inbound("wamid.b", "STOP"), NOW);
     expect(await prisma.voiceMemoSend.count()).toBe(0);
     expect(m).toBeTruthy();
+  });
+});
+
+describe("voice memos that WhatsApp could not deliver", () => {
+  async function failedMemo(opts: { fallbackText?: string; botEnabled?: boolean; inbound?: Date }) {
+    const m = await prisma.voiceMemo.create({
+      data: {
+        name: "Giveaway",
+        storagePath: "voice/test.ogg",
+        sizeBytes: 3,
+        fallbackText: opts.fallbackText ?? null,
+      },
+    });
+    const l = await lead({
+      lastInboundAt: opts.inbound ?? new Date(NOW.getTime() - 3600_000),
+      botEnabled: opts.botEnabled ?? true,
+    });
+    await prisma.message.create({
+      data: {
+        leadId: l.id,
+        direction: "OUTBOUND",
+        body: "🎤 Sprachnachricht: Giveaway",
+        voiceMemoId: m.id,
+        status: "failed",
+        errorCode: 131053,
+        sentAt: new Date(NOW.getTime() - 60_000),
+      },
+    });
+    return l;
+  }
+
+  it("tells the bot it did not arrive", () => {
+    expect(voiceMemoText({ name: "Giveaway", transcript: "15 %" }, "failed")).toContain(
+      "NICHT angekommen",
+    );
+  });
+
+  it("sends the fallback text once, else hands the chat over", async () => {
+    const texts: string[] = [];
+    const client = Object.assign(new FakeWhatsApp(), {
+      sendText: async ({ body }: { body: string }) => {
+        texts.push(body);
+        return { messageId: `wamid.f${texts.length}` };
+      },
+    });
+    const withText = await failedMemo({ fallbackText: "2. Platz – 15 % für dich!" });
+    expect(await processVoiceFallbacks({ prisma, whatsapp: client, now: () => NOW })).toEqual({
+      texted: 1,
+      handedOver: 0,
+      skipped: 0,
+    });
+    expect(texts).toEqual(["2. Platz – 15 % für dich!"]);
+    expect(await processVoiceFallbacks({ prisma, whatsapp: client, now: () => NOW })).toEqual({
+      texted: 0,
+      handedOver: 0,
+      skipped: 0,
+    });
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: withText.id } })).botEnabled).toBe(
+      true,
+    );
+
+    await resetDatabase(prisma);
+    const without = await failedMemo({});
+    expect(await processVoiceFallbacks({ prisma, whatsapp: client, now: () => NOW })).toMatchObject(
+      {
+        handedOver: 1,
+      },
+    );
+    const handed = await prisma.lead.findUniqueOrThrow({ where: { id: without.id } });
+    expect([handed.botEnabled, handed.botHandoverNote]).toEqual([
+      false,
+      "Sprachnachricht „Giveaway“ ist nicht angekommen – bitte selbst schreiben",
+    ]);
+
+    // Handled by hand already: nothing
+    await resetDatabase(prisma);
+    await failedMemo({ fallbackText: "x", botEnabled: false });
+    expect(await processVoiceFallbacks({ prisma, whatsapp: client, now: () => NOW })).toMatchObject(
+      {
+        skipped: 1,
+      },
+    );
   });
 });

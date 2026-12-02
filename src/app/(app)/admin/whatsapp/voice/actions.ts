@@ -52,7 +52,13 @@ export async function updateVoiceMemoTranscript(
   const transcript = String(formData.get("transcript") ?? "")
     .trim()
     .slice(0, 2000);
-  await prisma.voiceMemo.update({ where: { id }, data: { transcript: transcript || null } });
+  const fallbackText = String(formData.get("fallbackText") ?? "")
+    .trim()
+    .slice(0, 1000);
+  await prisma.voiceMemo.update({
+    where: { id },
+    data: { transcript: transcript || null, fallbackText: fallbackText || null },
+  });
   revalidatePath(PATH);
-  return { ok: true, message: "Gespeichert – der Bot kennt jetzt den Inhalt." };
+  return { ok: true, message: "Gespeichert." };
 }

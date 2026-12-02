@@ -735,3 +735,26 @@ describe("bot asks once more after 8 quiet hours", () => {
     expect(brain.calls).toHaveLength(0);
   });
 });
+
+describe("cost brake", () => {
+  it("hands the chat to the team for the day but keeps the bot on in the chat", async () => {
+    await prisma.botSettings.create({ data: { id: 1, dailyBudgetCents: 0 } });
+    await prisma.botDelivery.create({
+      data: {
+        leadId,
+        event: "message.received",
+        payload: { event: "message.received", message: { type: "text" } },
+        nextAttemptAt: NOW,
+      },
+    });
+    const brain = new ScriptedBrain([]);
+    const later = new Date(NOW.getTime() + 30 * 60_000);
+    expect(await processBotInbox({ ...base, brain, now: () => later })).toMatchObject({
+      limited: 1,
+    });
+    expect(brain.calls).toHaveLength(0);
+    const lead = await prisma.lead.findUniqueOrThrow({ where: { id: leadId } });
+    expect(lead.botEnabled).toBe(true);
+    expect(lead.botHandoverNote).toMatch(/Tageslimit/);
+  });
+});

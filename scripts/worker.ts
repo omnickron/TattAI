@@ -13,6 +13,7 @@ import { createWhatsAppClient } from "../src/lib/whatsapp/client";
 import { runMessagingWorker } from "../src/lib/whatsapp/messaging";
 import { syncTemplatesFromMeta } from "../src/lib/whatsapp/templates";
 import { processVoiceMemoSends } from "../src/lib/whatsapp/voice";
+import { processVoiceFallbacks } from "../src/lib/whatsapp/voice-fallback";
 import { deliverBotEvents, deliveryConfigFromEnv } from "../src/lib/bot/deliveries";
 import { brainConfigFromEnv, createBrainClient } from "../src/lib/bot/brain";
 import { BOT_EVENT, processBotInbox } from "../src/lib/bot/inbox";
@@ -122,6 +123,9 @@ async function tick() {
     try {
       const voice = await processVoiceMemoSends(prisma, whatsapp);
       if (voice.sent) console.info(`[worker] voice memos sent: ${voice.sent}`);
+      const fallback = await processVoiceFallbacks({ prisma, whatsapp, push });
+      if (fallback.texted || fallback.handedOver)
+        console.info("[worker] undelivered voice memos:", fallback);
     } catch (err) {
       fail("voiceMemos", err);
     }

@@ -162,6 +162,15 @@ async function customerSays(
     if (last?.role === role) last.content = `${String(last.content)}\n${line.text}`;
     else messages.push({ role, content: line.text });
   }
+  // The API needs a user turn first and last (current models reject an assistant "prefill"),
+  // e.g. when the customer wrote twice because the studio did not answer
+  if (messages[0]?.role !== "user") messages.unshift({ role: "user", content: "(Chat beginnt)" });
+  if (messages[messages.length - 1].role !== "user")
+    messages.push({
+      role: "user",
+      content:
+        "(Das Studio hat noch nicht geantwortet. Schreib deine nächste Nachricht oder [ENDE].)",
+    });
   const res = await deps.brain.create({
     model: deps.customerModel ?? "claude-sonnet-5-5",
     max_tokens: 2000,

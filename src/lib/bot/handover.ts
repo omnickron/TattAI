@@ -12,9 +12,11 @@ export async function handOverChat(
   leadId: string,
   reason: string,
   now: Date,
+  /** true: only notify the team, the bot stays on in this chat (e.g. daily cost limit) */
+  opts: { keepBot?: boolean } = {},
 ) {
   const { prisma } = deps;
-  await setBotEnabled(prisma, leadId, false, { reason: "BOT_HANDOVER", now });
+  if (!opts.keepBot) await setBotEnabled(prisma, leadId, false, { reason: "BOT_HANDOVER", now });
   const lead = await prisma.lead.update({
     where: { id: leadId },
     // A new handover is open again until someone confirms it

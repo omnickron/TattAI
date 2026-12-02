@@ -198,7 +198,7 @@ export async function botLead(deps: BotDeps, leadId: string) {
       id: m.id,
       from: author(m),
       // Voice memos: what was said in them
-      text: m.voiceMemo ? voiceMemoText(m.voiceMemo) : m.body,
+      text: m.voiceMemo ? voiceMemoText(m.voiceMemo, m.status) : m.body,
       sentAt: m.sentAt,
     })),
   };
