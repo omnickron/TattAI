@@ -92,6 +92,7 @@ export async function updateLead(
       ? await retryFailedOutbound(prisma, { leadId })
       : 0;
   revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/chats");
   return {
     ok: true,
     message:
@@ -115,6 +116,7 @@ export async function retryOutboundAction(outboundId: string): Promise<ActionSta
     return { ok: false, message: "Die Telefonnummer ist ungültig – bitte erst korrigieren." };
   const count = await retryFailedOutbound(prisma, { outboundId });
   revalidatePath(`/leads/${o.leadId}`);
+  revalidatePath("/chats");
   revalidatePath("/admin/whatsapp");
   return count
     ? { ok: true, message: "Wird erneut gesendet (zur nächsten möglichen Zeit)." }
@@ -140,6 +142,7 @@ export async function addLeadNote(
 
   await prisma.leadNote.create({ data: { leadId, authorId: user.id, body: parsed.data.body } });
   revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/chats");
   return { ok: true, message: "Notiz gespeichert." };
 }
 
@@ -198,6 +201,7 @@ export async function bookConsultationAction(
   }
   // The booking form disappears after booking, so the confirmation is shown via the URL.
   revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/chats");
   redirect(`/leads/${leadId}?booked=${booked.id}`);
 }
 
@@ -297,6 +301,7 @@ export async function sendReplyAction(
     return { ok: false, message: "Unerwarteter Fehler beim Senden.", text };
   }
   revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/chats");
   return { ok: true, message: "Gesendet." };
 }
 
@@ -314,6 +319,7 @@ export async function setBotEnabledAction(leadId: string, enabled: boolean): Pro
   if (!lead) return { ok: false, message: "Kein Zugriff auf diesen Lead." };
   await setBotEnabled(prisma, leadId, enabled, { userId: user.id, reason: "MANUAL" });
   revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/chats");
   return {
     ok: true,
     message: enabled
@@ -366,6 +372,7 @@ export async function pinLeadAction(
   if (due && !isLocalDate(due)) return { ok: false, message: "Ungültiges Datum." };
   await pinLead(prisma, { leadId, note, dueOn: due || null, userId: user.id });
   revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/chats");
   revalidatePath("/");
   return { ok: true, message: "Angepinnt – steht jetzt in der Übersicht." };
 }
@@ -375,6 +382,7 @@ export async function unpinLeadAction(leadId: string): Promise<ActionState> {
   const user = await requireAdmin();
   await unpinLead(prisma, { leadId, userId: user.id });
   revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/chats");
   revalidatePath("/");
   return { ok: true, message: "Erledigt." };
 }
@@ -393,6 +401,7 @@ export async function resendMessageAction(messageId: string): Promise<ActionStat
       { messageId, userId: user.id },
     );
     revalidatePath(`/leads/${m.leadId}`);
+    revalidatePath("/chats");
     return {
       ok: true,
       message:
@@ -430,6 +439,7 @@ export async function sendReconnectAction(
     return { ok: false, message: "Senden fehlgeschlagen. Bitte später erneut versuchen." };
   }
   revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/chats");
   return {
     ok: true,
     message: "Gesendet. Sobald der Kunde antwortet, kannst du hier wieder frei schreiben.",
