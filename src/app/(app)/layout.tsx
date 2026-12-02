@@ -84,6 +84,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           {
             label: "Studio",
             items: [
+              { href: "/admin/calls", label: "Anrufliste", icon: "phone" as const },
               { href: "/admin/dashboard", label: "Auswertung", icon: "report" as const },
               { href: "/admin/billing", label: "Abrechnung", icon: "billing" as const },
               { href: "/admin/tattooers", label: "Tätowierer", icon: "tattooers" as const },
