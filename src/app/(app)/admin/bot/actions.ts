@@ -86,3 +86,25 @@ function normalizeLink(value: string): string {
   if (!/^[a-z]+:/i.test(v) && /^[\w-]+(\.[\w-]+)+/.test(v)) return `https://${v}`;
   return v;
 }
+
+/** How the bot reacts to a customer's voice message (it cannot listen to it). */
+export async function saveVoiceReplyMode(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await requireAdmin();
+  const mode = formData.get("voiceReplyMode") === "ASK_TEXT" ? "ASK_TEXT" : "HANDOVER";
+  await prisma.botKnowledge.upsert({
+    where: { id: 1 },
+    update: { voiceReplyMode: mode, updatedById: user.id },
+    create: { id: 1, voiceReplyMode: mode, updatedById: user.id },
+  });
+  revalidatePath("/admin/bot");
+  return {
+    ok: true,
+    message:
+      mode === "ASK_TEXT"
+        ? "Gespeichert: Der Bot bittet darum, Sprachnachrichten kurz zu schreiben."
+        : "Gespeichert: Bei Sprachnachrichten übergibt der Bot an euch.",
+  };
+}
