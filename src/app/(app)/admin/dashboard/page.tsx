@@ -36,6 +36,7 @@ function presets(today: string) {
   const prevMonth = m === 1 ? `${y - 1}-12-01` : `${y}-${pad(m - 1)}-01`;
   const quarterStart = `${y}-${pad(Math.floor((m - 1) / 3) * 3 + 1)}-01`;
   return [
+    { label: "7 Tage", from: addDays(today, -6), to: today },
     { label: "30 Tage", from: addDays(today, -29), to: today },
     { label: "Dieser Monat", from: monthStart, to: today },
     { label: "Letzter Monat", from: prevMonth, to: addDays(monthStart, -1) },
