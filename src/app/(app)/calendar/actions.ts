@@ -109,6 +109,8 @@ function parseSlot(formData: FormData, needEnd: boolean) {
 }
 
 function fail(err: unknown): ActionState {
+  if (err instanceof BookingError && err.code === "CALENDAR_BUSY")
+    return { ok: false, confirm: true, message: err.message };
   if (err instanceof BookingError || err instanceof OutcomeError)
     return { ok: false, message: err.message };
   console.error("[calendar] create entry failed:", err);
@@ -129,6 +131,8 @@ export async function createCalendarEntryAction(
     ? String(formData.get("tattooerId") ?? "")
     : (user?.tattooerProfile.id ?? "");
   const walkIn = type === "tattoo" && formData.get("walkIn") === "1";
+  // Confirmed despite a busy time in Google/TeamUp
+  const ignoreCalendarBusy = formData.get("force") === "1";
   // For tattoo sessions the person follows from the booked tattoo (except walk-ins).
   if (!tattooerId && (type !== "tattoo" || walkIn))
     return { ok: false, message: "Bitte auswählen, für wen der Termin ist." };
@@ -163,6 +167,7 @@ export async function createCalendarEntryAction(
           startsAt: slot.startsAt,
           mode,
           createdById: anyUser.id,
+          ignoreCalendarBusy,
         });
       } catch (err) {
         // Don't leave an orphaned contact behind when the slot was rejected.
@@ -193,6 +198,7 @@ export async function createCalendarEntryAction(
             startsAt: slot.startsAt,
             endsAt: slot.endsAt!,
             createdById: anyUser.id,
+            ignoreCalendarBusy,
           });
           await addSession(prisma, {
             consultationId: projectId,
@@ -227,7 +233,9 @@ export async function createCalendarEntryAction(
       if (!c) return { ok: false, message: "Bitte einen Kontakt mit gebuchtem Tattoo auswählen." };
       if (!isAdmin && c.tattooerId !== tattooerId)
         return { ok: false, message: "Dieses Tattoo gehört zu einer anderen Person." };
-      await checkSessionSlot(deps, consultationId, slot.startsAt, slot.endsAt!);
+      await checkSessionSlot(deps, consultationId, slot.startsAt, slot.endsAt!, {
+        ignoreCalendarBusy,
+      });
       await addSession(prisma, {
         consultationId,
         date: slot.date,

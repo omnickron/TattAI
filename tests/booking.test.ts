@@ -375,7 +375,7 @@ describe("moveConsultation", () => {
 
     calendar.busy.set(ids.a, [{ start: at("17:00"), end: at("18:00") }]);
     await expect(moveConsultation(deps, c1.id, at("17:15"))).rejects.toMatchObject({
-      code: "NO_TATTOOER_FREE",
+      code: "CALENDAR_BUSY",
     });
     expect(
       (await prisma.consultation.findUniqueOrThrow({ where: { id: c1.id } })).startsAt,
@@ -453,6 +453,24 @@ describe("manual entries from the calendar", () => {
           s.start < at("14:00"),
       ),
     ).toBe(false);
+  });
+
+  it("warns about a busy time in Google/TeamUp, but can enter it anyway", async () => {
+    calendar.busy.set(ids.a, [{ start: at("15:00"), end: at("16:00") }]);
+    const input = { tattooerId: ids.a, startsAt: at("15:00"), mode: "ON_SITE" as const };
+    await expect(
+      createManualConsultation(deps, { ...input, leadId: await lead() }),
+    ).rejects.toMatchObject({ code: "CALENDAR_BUSY" });
+    const c = await createManualConsultation(deps, {
+      ...input,
+      leadId: await lead(),
+      ignoreCalendarBusy: true,
+    });
+    expect(c.tattooerId).toBe(ids.a);
+    // Conflicts inside NEEDL stay a hard stop, also when confirmed
+    await expect(
+      createManualConsultation(deps, { ...input, leadId: await lead(), ignoreCalendarBusy: true }),
+    ).rejects.toMatchObject({ code: "NO_TATTOOER_FREE" });
   });
 
   it("does not place a blocker over a booked consultation", async () => {
