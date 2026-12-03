@@ -5,9 +5,12 @@ import { LeadStatusBadge } from "@/components/lead-status-badge";
 import { Badge, Button, cn, EmptyState, Input, PageHeader } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
-import { formatDateTime, formatRelative } from "@/lib/format";
+import { APP_TIMEZONE, formatDateTime, formatRelative } from "@/lib/format";
 import { CALL_REASONS, loadCallList, priorityLevel, type CallReason } from "@/lib/leads/call-list";
-import { recordCallAction } from "./actions";
+import { bookFromCallAction, recordCallAction } from "./actions";
+import { BookFromCall } from "./book-form";
+import { loadConsultationOptions, MODE_OPTION_LABELS } from "@/lib/consultation-options";
+import { localDateOf } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Anrufliste" };
 
@@ -15,7 +18,18 @@ export default async function CallListPage({ searchParams }: PageProps<"/admin/c
   await requireAdmin();
   const params = await searchParams;
   const now = new Date();
-  const all = await loadCallList(prisma, now);
+  const [all, tattooers, consultation] = await Promise.all([
+    loadCallList(prisma, now),
+    prisma.tattooerProfile.findMany({
+      where: { user: { active: true } },
+      orderBy: { user: { name: "asc" } },
+      select: { id: true, user: { select: { name: true } } },
+    }),
+    loadConsultationOptions(prisma),
+  ]);
+  const today = localDateOf(now, APP_TIMEZONE);
+  const modes = consultation.modes.map((m) => ({ value: m, label: MODE_OPTION_LABELS[m] }));
+  const people = tattooers.map((t) => ({ id: t.id, name: t.user.name }));
   const reason =
     typeof params.grund === "string" && params.grund in CALL_REASONS
       ? (params.grund as CallReason)
@@ -30,6 +44,15 @@ export default async function CallListPage({ searchParams }: PageProps<"/admin/c
         title="Anrufliste"
         description="Kunden, bei denen sich ein persönlicher Anruf lohnt – von NEEDL zusammengestellt, wichtigste oben. Nach dem Anruf kurz eintragen, wie es lief."
       />
+
+      {typeof params.gebucht === "string" && (
+        <p
+          role="status"
+          className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+        >
+          ✅ Gebucht – {params.gebucht.slice(0, 200)}
+        </p>
+      )}
 
       <div className="mb-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Grund">
         <Link
@@ -135,6 +158,12 @@ export default async function CallListPage({ searchParams }: PageProps<"/admin/c
                     Entfernen
                   </Button>
                 </ActionForm>
+                <BookFromCall
+                  action={bookFromCallAction.bind(null, x.id)}
+                  tattooers={people}
+                  modes={modes}
+                  today={today}
+                />
               </li>
             );
           })}
