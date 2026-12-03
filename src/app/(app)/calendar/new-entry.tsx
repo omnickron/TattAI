@@ -372,6 +372,7 @@ function EntryDialog({
     null,
   );
   const dialogRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const duration = tattooers.find((t) => t.id === tattooerId)?.consultationMinutes;
 
   useEffect(() => {
@@ -442,6 +443,7 @@ function EntryDialog({
         </div>
 
         <form
+          ref={formRef}
           className="space-y-4"
           onSubmit={(e) => {
             // Submit without React's automatic form reset, so entries survive an error message.
@@ -579,7 +581,29 @@ function EntryDialog({
             </label>
           )}
 
-          {state && !state.ok && (
+          {state && !state.ok && state.confirm && (
+            // Only busy in Google/TeamUp: a hint, the entry is still possible
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+            >
+              <span>{state.message}</span>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={pending}
+                onClick={() => {
+                  if (!formRef.current) return;
+                  const data = new FormData(formRef.current);
+                  data.set("force", "1");
+                  startTransition(() => formAction(data));
+                }}
+              >
+                Trotzdem eintragen
+              </Button>
+            </div>
+          )}
+          {state && !state.ok && !state.confirm && (
             <p
               role="alert"
               className="rounded-lg bg-red-50 p-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"

@@ -57,7 +57,9 @@ export type BookingErrorCode =
   | "SLOT_TAKEN"
   | "CALENDAR_FAILED"
   | "NOT_FOUND"
-  | "INVALID_STATE";
+  | "INVALID_STATE"
+  /** Busy in the connected calendar (Google/TeamUp) only – may be entered anyway */
+  | "CALENDAR_BUSY";
 
 export class BookingError extends Error {
   constructor(
@@ -1015,7 +1017,12 @@ export async function findConflict(
   profile: CalendarProfileFields & { user: { name: string } },
   start: Date,
   end: Date,
-  opts: { excludeConsultationId?: string; bufferMinutes?: number } = {},
+  opts: {
+    excludeConsultationId?: string;
+    bufferMinutes?: number;
+    /** Entered on purpose despite a busy time in Google/TeamUp (warning was confirmed) */
+    ignoreCalendarBusy?: boolean;
+  } = {},
 ): Promise<string | null> {
   const { prisma } = deps;
   const buffer = (opts.bufferMinutes ?? 0) * MIN;
@@ -1053,7 +1060,7 @@ export async function findConflict(
     },
   });
   if (block) return `${name} ist in dieser Zeit geblockt${block.note ? ` („${block.note}“)` : ""}.`;
-  if (isCalendarConnected(profile)) {
+  if (isCalendarConnected(profile) && !opts.ignoreCalendarBusy) {
     let busy: Interval[];
     try {
       busy = await deps.calendar.getBusy(connectionOf(profile), start, end);
@@ -1063,8 +1070,12 @@ export async function findConflict(
         `Der ${calendarLabel(profile)} ist gerade nicht erreichbar. Bitte später erneut versuchen.`,
       );
     }
+    // Only the external calendar: a warning the person can confirm (no double booking in NEEDL)
     if (busy.some((b) => b.start < end && b.end > start))
-      return `${name} hat zu dieser Zeit einen Termin im ${calendarLabel(profile)}.`;
+      throw new BookingError(
+        "CALENDAR_BUSY",
+        `${name} hat zu dieser Zeit einen Termin im ${calendarLabel(profile)}.`,
+      );
   }
   return null;
 }
@@ -1088,6 +1099,7 @@ export async function createManualConsultation(
     startsAt: Date;
     mode: ConsultationMode;
     createdById?: string | null;
+    ignoreCalendarBusy?: boolean;
   },
 ) {
   const { prisma } = deps;
@@ -1108,6 +1120,7 @@ export async function createManualConsultation(
   const endsAt = new Date(input.startsAt.getTime() + profile.consultationMinutes * MIN);
   const conflict = await findConflict(deps, profile, input.startsAt, endsAt, {
     bufferMinutes: profile.bufferMinutes,
+    ignoreCalendarBusy: input.ignoreCalendarBusy,
   });
   if (conflict) throw new BookingError("NO_TATTOOER_FREE", conflict);
 
@@ -1229,6 +1242,7 @@ export async function checkSessionSlot(
   consultationId: string,
   start: Date,
   end: Date,
+  opts: { ignoreCalendarBusy?: boolean } = {},
 ) {
   const c = await deps.prisma.consultation.findUnique({ where: { id: consultationId } });
   if (!c || c.status !== "HELD" || c.tattooBooked !== true) {
@@ -1237,7 +1251,7 @@ export async function checkSessionSlot(
   if (end <= start)
     throw new BookingError("INVALID_STATE", "Das Ende muss nach dem Beginn liegen.");
   const profile = await profileForManual(deps.prisma, c.tattooerId);
-  const conflict = await findConflict(deps, profile, start, end);
+  const conflict = await findConflict(deps, profile, start, end, opts);
   if (conflict) throw new BookingError("NO_TATTOOER_FREE", conflict);
   return profile;
 }
@@ -1249,7 +1263,14 @@ export async function checkSessionSlot(
  */
 export async function createWalkInProject(
   deps: SchedulingDeps,
-  input: { leadId: string; tattooerId: string; startsAt: Date; endsAt: Date; createdById: string },
+  input: {
+    leadId: string;
+    tattooerId: string;
+    startsAt: Date;
+    endsAt: Date;
+    createdById: string;
+    ignoreCalendarBusy?: boolean;
+  },
 ): Promise<string> {
   const { prisma } = deps;
   if (input.endsAt <= input.startsAt)
@@ -1257,7 +1278,9 @@ export async function createWalkInProject(
   const lead = await prisma.lead.findUnique({ where: { id: input.leadId } });
   if (!lead) throw new BookingError("LEAD_NOT_FOUND", "Kontakt nicht gefunden.");
   const profile = await profileForManual(prisma, input.tattooerId);
-  const conflict = await findConflict(deps, profile, input.startsAt, input.endsAt);
+  const conflict = await findConflict(deps, profile, input.startsAt, input.endsAt, {
+    ignoreCalendarBusy: input.ignoreCalendarBusy,
+  });
   if (conflict) throw new BookingError("NO_TATTOOER_FREE", conflict);
   const now = nowOf(deps);
   const project = await prisma.$transaction(async (tx) => {
