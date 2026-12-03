@@ -51,13 +51,6 @@ export async function searchLeadsAction(
               ],
             }
           : {},
-        type === "tattoo"
-          ? {
-              consultations: {
-                some: { status: "HELD", tattooBooked: true, ...(tattooerId ? { tattooerId } : {}) },
-              },
-            }
-          : {},
       ],
     },
     orderBy: { updatedAt: "desc" },
@@ -185,7 +178,9 @@ export async function createCalendarEntryAction(
       const slot = parseSlot(formData, true);
       if (!slot)
         return { ok: false, message: "Bitte Datum, Beginn und Ende (Viertelstunden) wählen." };
-      if (walkIn) {
+      // No booked tattoo chosen: a new tattoo without consultation for this contact
+      if (walkIn || !String(formData.get("consultationId") ?? "")) {
+        if (!tattooerId) return { ok: false, message: "Bitte auswählen, für wen der Termin ist." };
         if (parseEuroToCents(String(formData.get("amount") ?? "")) === "invalid")
           return { ok: false, message: "Betrag ist ungültig (z. B. 450 oder 1.250,50)." };
         const resolved = await resolveLead(formData, anyUser);
@@ -222,7 +217,7 @@ export async function createCalendarEntryAction(
         await syncConsultationSessions(deps, projectId);
         revalidatePath("/calendar");
         revalidatePath(`/leads/${resolved.leadId}`);
-        return { ok: true, message: "Tattoo-Termin für Laufkunde eingetragen." };
+        return { ok: true, message: "Tattoo-Termin eingetragen (ohne Beratung)." };
       }
       const consultationId = String(formData.get("consultationId") ?? "");
       const c = await prisma.consultation.findUnique({

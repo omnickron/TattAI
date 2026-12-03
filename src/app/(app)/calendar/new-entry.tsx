@@ -196,10 +196,13 @@ function LeadPicker({
   type,
   tattooerId,
   allowNew,
+  onProject,
 }: {
   type: "consultation" | "tattoo";
   tattooerId: string | null;
   allowNew: boolean;
+  /** Tattoo: the booked tattoo the session belongs to ("" = new tattoo without consultation) */
+  onProject?: (consultationId: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<LeadOption[]>([]);
@@ -207,6 +210,10 @@ function LeadPicker({
   const [project, setProject] = useState<string>("");
   const [createNew, setCreateNew] = useState(false);
   const [loading, start] = useTransition();
+  const chooseProject = (id: string) => {
+    setProject(id);
+    onProject?.(id);
+  };
 
   useEffect(() => {
     if (selected || createNew) return;
@@ -224,7 +231,10 @@ function LeadPicker({
           <button
             type="button"
             className="text-xs text-ink-soft underline"
-            onClick={() => setCreateNew(false)}
+            onClick={() => {
+              setCreateNew(false);
+              chooseProject("");
+            }}
           >
             Bestehenden suchen
           </button>
@@ -248,7 +258,7 @@ function LeadPicker({
             className="text-xs text-ink-soft underline"
             onClick={() => {
               setSelected(null);
-              setProject("");
+              chooseProject("");
             }}
           >
             Ändern
@@ -256,28 +266,27 @@ function LeadPicker({
         </div>
         <input type="hidden" name="leadId" value={selected.id} />
         {type === "tattoo" &&
-          (selected.projects.length > 1 ? (
+          (selected.projects.length > 0 ? (
             <Select
               name="consultationId"
               value={project}
-              onChange={(e) => setProject(e.target.value)}
-              required
+              onChange={(e) => chooseProject(e.target.value)}
+              aria-label="Zu welchem Tattoo?"
             >
-              <option value="" disabled>
-                Welches Tattoo?
-              </option>
               {selected.projects.map((p) => (
                 <option key={p.consultationId} value={p.consultationId}>
-                  {p.label}
+                  Weitere Sitzung: {p.label}
                 </option>
               ))}
+              <option value="">Neues Tattoo (ohne Beratung)</option>
             </Select>
           ) : (
-            <input
-              type="hidden"
-              name="consultationId"
-              value={selected.projects[0]?.consultationId ?? ""}
-            />
+            <>
+              <input type="hidden" name="consultationId" value="" />
+              <p className="text-xs text-ink-soft">
+                Neues Tattoo ohne Beratung – wird beim Kontakt als Tattoo eingetragen.
+              </p>
+            </>
           ))}
       </div>
     );
@@ -289,9 +298,7 @@ function LeadPicker({
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder={
-          type === "tattoo" ? "Kontakt mit gebuchtem Tattoo suchen …" : "Name oder Telefon suchen …"
-        }
+        placeholder={"Name oder Telefon suchen …"}
         aria-label="Kontakt suchen"
         autoFocus
       />
@@ -301,7 +308,11 @@ function LeadPicker({
             <button
               type="button"
               className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
-              onClick={() => setSelected(r)}
+              onClick={() => {
+                setSelected(r);
+                // A booked tattoo exists: by default the session belongs to the latest one
+                chooseProject(type === "tattoo" ? (r.projects[0]?.consultationId ?? "") : "");
+              }}
             >
               <span className="font-medium">{r.name}</span>
               <span className="text-xs text-ink-soft">{r.phone ?? r.status}</span>
@@ -309,11 +320,7 @@ function LeadPicker({
           </li>
         ))}
         {!loading && results.length === 0 && (
-          <li className="px-3 py-2 text-sm text-ink-soft">
-            {type === "tattoo"
-              ? "Kein Kontakt mit gebuchtem Tattoo gefunden."
-              : "Kein Kontakt gefunden."}
-          </li>
+          <li className="px-3 py-2 text-sm text-ink-soft">Kein Kontakt gefunden.</li>
         )}
         {loading && <li className="px-3 py-2 text-sm text-ink-soft">Suche …</li>}
       </ul>
@@ -321,7 +328,10 @@ function LeadPicker({
         <button
           type="button"
           className="text-sm font-medium underline underline-offset-2"
-          onClick={() => setCreateNew(true)}
+          onClick={() => {
+            setCreateNew(true);
+            chooseProject("");
+          }}
         >
           + Neuen Kontakt anlegen
         </button>
@@ -349,9 +359,9 @@ function EntryDialog({
 }) {
   const router = useRouter();
   const [type, setType] = useState<EntryType>("consultation");
-  const [walkIn, setWalkIn] = useState(false);
-  // The person follows from the booked tattoo – except for walk-ins
-  const personFromTattoo = type === "tattoo" && !walkIn;
+  // Session of an already booked tattoo: the person follows from that tattoo
+  const [project, setProject] = useState("");
+  const personFromTattoo = type === "tattoo" && Boolean(project);
   const [tattooerId, setTattooerId] = useState(
     defaultTattooerId ?? (isAdmin ? "" : (tattooers[0]?.id ?? "")),
   );
@@ -463,14 +473,28 @@ function EntryDialog({
           )}
 
           <div
-            className={cn("grid gap-2", type === "consultation" ? "grid-cols-2" : "grid-cols-3")}
+            className={cn(
+              "grid gap-2 [&>label]:min-w-0",
+              type === "consultation" ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3",
+            )}
           >
-            <label className="space-y-1.5 text-sm font-medium">
+            <label
+              className={cn(
+                "space-y-1.5 text-sm font-medium",
+                type !== "consultation" && "col-span-2 sm:col-span-1",
+              )}
+            >
               <span>Datum</span>
-              <Input type="date" name="date" defaultValue={defaults.date} required />
+              <Input
+                type="date"
+                name="date"
+                defaultValue={defaults.date}
+                required
+                className="w-full min-w-0"
+              />
             </label>
-            <label className="space-y-1.5 text-sm font-medium">
-              <span>Beginn</span>
+            <label className="block space-y-1.5 text-sm font-medium">
+              <span className="block">Beginn</span>
               <TimeSelect
                 name="start"
                 value={start}
@@ -479,8 +503,8 @@ function EntryDialog({
               />
             </label>
             {type !== "consultation" && (
-              <label className="space-y-1.5 text-sm font-medium">
-                <span>Ende</span>
+              <label className="block space-y-1.5 text-sm font-medium">
+                <span className="block">Ende</span>
                 <TimeSelect
                   name="end"
                   value={end}
@@ -523,39 +547,15 @@ function EntryDialog({
 
           {type === "tattoo" && (
             <>
-              <label className="flex items-start gap-2 rounded-lg border border-line p-3 text-sm">
-                <input
-                  type="checkbox"
-                  name="walkIn"
-                  value="1"
-                  checked={walkIn}
-                  onChange={(e) => setWalkIn(e.target.checked)}
-                  className="mt-0.5 size-4 accent-current"
-                />
-                <span>
-                  <span className="font-medium">Laufkunde (ohne Beratung)</span>
-                  <span className="block text-xs text-ink-soft">
-                    Tattoo direkt eintragen – wird auf der Lead-Seite als Laufkunde vermerkt.
-                  </span>
-                </span>
-              </label>
               <div className="space-y-1.5">
                 <p className="text-sm font-medium">Kontakt</p>
-                {walkIn ? (
-                  <LeadPicker key="walkin" type="consultation" tattooerId={null} allowNew />
-                ) : (
-                  <>
-                    <LeadPicker
-                      key={`t-${tattooerId}`}
-                      type="tattoo"
-                      tattooerId={tattooerId || null}
-                      allowNew={false}
-                    />
-                    <p className="text-xs text-ink-soft">
-                      Für Kontakte mit gebuchtem Tattoo (Ergebnis einer Beratung).
-                    </p>
-                  </>
-                )}
+                <LeadPicker
+                  key={`t-${tattooerId}`}
+                  type="tattoo"
+                  tattooerId={tattooerId || null}
+                  allowNew
+                  onProject={setProject}
+                />
               </div>
               <label className="block space-y-1.5 text-sm font-medium">
                 <span>Betrag (optional)</span>
