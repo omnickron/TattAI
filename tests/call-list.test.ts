@@ -177,13 +177,19 @@ describe("call list from the database", () => {
       note: "Mailbox",
       now: NOW,
     });
+    // Not reached: stays on the list, the attempt is counted
     list = await loadCallList(prisma, NOW);
-    expect(list.map((x) => x.name)).toEqual(["Ben"]);
-    // Back after two days, with the attempt counted
-    list = await loadCallList(prisma, new Date(NOW.getTime() + 49 * 3600_000));
+    expect(list.map((x) => x.name)).toEqual(["Anna", "Ben"]);
     const anna = list.find((x) => x.name === "Anna")!;
     expect([anna.callAttempts, anna.lastCallAt]).toEqual([1, NOW]);
+    // Reached: hidden for 30 days
+    await recordCall(prisma, { leadId: almost.id, userId: admin.id, result: "REACHED", now: NOW });
+    list = await loadCallList(prisma, NOW);
+    expect(list.map((x) => x.name)).toEqual(["Ben"]);
     const notes = await prisma.leadNote.findMany({ where: { leadId: almost.id } });
-    expect(notes.map((n) => n.body)).toEqual(["Angerufen – nicht erreicht: Mailbox"]);
+    expect(notes.map((n) => n.body).sort()).toEqual([
+      "Angerufen – erreicht.",
+      "Angerufen – nicht erreicht: Mailbox",
+    ]);
   });
 });

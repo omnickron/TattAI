@@ -40,7 +40,7 @@ export async function recordCallAction(
       result === "REACHED"
         ? "Gespeichert – 30 Tage ausgeblendet."
         : result === "NOT_REACHED"
-          ? "Gespeichert – in 2 Tagen wieder auf der Liste."
+          ? "Versuch gezählt – bleibt auf der Liste."
           : "Von der Liste genommen.",
   };
 }

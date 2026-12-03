@@ -126,9 +126,15 @@ export default async function CallListPage({ searchParams }: PageProps<"/admin/c
                     )}
                     <p className="mt-1 text-xs text-ink-soft">
                       Letzte Nachricht {formatRelative(x.lastActivity, now)}
-                      {x.callAttempts > 0 &&
-                        ` · ${x.callAttempts}× angerufen, zuletzt ${formatDateTime(x.lastCallAt)}`}
                     </p>
+                    {x.callAttempts > 0 && x.lastCallAt && (
+                      <p className="mt-1.5">
+                        <Badge tone="amber">
+                          📞 {x.callAttempts}× angerufen, nicht erreicht · zuletzt{" "}
+                          {formatDateTime(x.lastCallAt)}
+                        </Badge>
+                      </p>
+                    )}
                   </div>
                   <a
                     href={`tel:${x.phoneE164}`}
