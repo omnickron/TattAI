@@ -56,7 +56,6 @@ const DAY = 24 * 3600_000;
 export const CALL_LIST_MAX_AGE_DAYS = 45;
 /** Hidden after a call: reached / not reached. */
 export const SNOOZE_REACHED_DAYS = 30;
-export const SNOOZE_NOT_REACHED_DAYS = 2;
 
 export interface CallCandidate {
   status: string;
@@ -214,7 +213,10 @@ function summaryLine(summary: unknown): string | null {
   return parts.length ? parts.join(" · ") : null;
 }
 
-/** After a call: reached (hidden 30 days), not reached (hidden 2 days), or remove for good. */
+/**
+ * After a call: reached (hidden 30 days), not reached (stays on the list, the attempt is
+ * counted), or remove for good.
+ */
 export async function recordCall(
   prisma: Pick<PrismaClient, "lead" | "leadNote" | "$transaction">,
   input: {
@@ -227,11 +229,7 @@ export async function recordCall(
 ) {
   const now = input.now ?? new Date();
   const days =
-    input.result === "REACHED"
-      ? SNOOZE_REACHED_DAYS
-      : input.result === "NOT_REACHED"
-        ? SNOOZE_NOT_REACHED_DAYS
-        : 3650;
+    input.result === "REACHED" ? SNOOZE_REACHED_DAYS : input.result === "REMOVE" ? 3650 : null;
   const label =
     input.result === "REACHED"
       ? "Angerufen – erreicht"
@@ -243,7 +241,7 @@ export async function recordCall(
     prisma.lead.update({
       where: { id: input.leadId },
       data: {
-        callSnoozedUntil: new Date(now.getTime() + days * DAY),
+        ...(days !== null ? { callSnoozedUntil: new Date(now.getTime() + days * DAY) } : {}),
         ...(input.result === "REMOVE" ? {} : { lastCallAt: now, callAttempts: { increment: 1 } }),
       },
     }),
