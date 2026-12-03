@@ -7,9 +7,15 @@ import type { Prisma } from "@/generated/prisma/client";
 import { leadScope, type CurrentUser } from "./auth/session";
 import { prisma } from "./db";
 import { APP_TIMEZONE } from "./format";
+import { summaryLines } from "./scheduling/event-content";
 import { addDays, localDateOf, startOfLocalDay, startOfWeek } from "./time";
 
 const DAY = 24 * 3600_000;
+
+/** Tattoo idea for the day view: summary lines without the reference-image count. */
+function ideaLines(summary: unknown) {
+  return summaryLines(summary).filter((l) => !l.startsWith("Referenzbilder"));
+}
 
 /** Everything the start page needs, scoped to the user (admin: all, tattooer: own). */
 export async function loadDashboard(user: CurrentUser, now = new Date()) {
@@ -59,7 +65,20 @@ export async function loadDashboard(user: CurrentUser, now = new Date()) {
       },
       orderBy: { startsAt: "asc" },
       include: {
-        lead: { select: { id: true, name: true, phoneE164: true } },
+        lead: {
+          select: {
+            id: true,
+            name: true,
+            phoneE164: true,
+            tattooSummary: true,
+            attachments: {
+              where: { status: { in: ["STORED", "PENDING"] } },
+              orderBy: { createdAt: "desc" },
+              take: 8,
+              select: { id: true, status: true, mimeType: true, caption: true },
+            },
+          },
+        },
         tattooer: { include: { user: { select: { name: true } } } },
       },
     }),
@@ -69,7 +88,21 @@ export async function loadDashboard(user: CurrentUser, now = new Date()) {
       include: {
         consultation: {
           select: {
-            lead: { select: { id: true, name: true, phoneE164: true } },
+            outcomeNote: true,
+            lead: {
+              select: {
+                id: true,
+                name: true,
+                phoneE164: true,
+                tattooSummary: true,
+                attachments: {
+                  where: { status: { in: ["STORED", "PENDING"] } },
+                  orderBy: { createdAt: "desc" },
+                  take: 8,
+                  select: { id: true, status: true, mimeType: true, caption: true },
+                },
+              },
+            },
             tattooer: { select: { user: { select: { name: true } } } },
           },
         },
@@ -110,6 +143,17 @@ export async function loadDashboard(user: CurrentUser, now = new Date()) {
     tattooerName: string;
     mode: "ON_SITE" | "PHONE" | null;
     status: string;
+    /** What is planned / what the customer wants (tattoo idea from the chat) */
+    idea: string[];
+    /** Tattoo session: number and notes from booking and consultation */
+    sessionNumber: number | null;
+    notes: string[];
+    attachments: Array<{
+      id: string;
+      status: string;
+      mimeType: string | null;
+      caption: string | null;
+    }>;
   };
   const items: Item[] = [
     ...todayConsultations.map((c) => ({
@@ -123,6 +167,10 @@ export async function loadDashboard(user: CurrentUser, now = new Date()) {
       tattooerName: c.tattooer.user.name,
       mode: c.mode,
       status: c.status,
+      idea: ideaLines(c.lead.tattooSummary),
+      sessionNumber: null,
+      notes: [],
+      attachments: c.lead.attachments,
     })),
     ...todaySessions.map((s) => ({
       id: s.id,
@@ -135,6 +183,15 @@ export async function loadDashboard(user: CurrentUser, now = new Date()) {
       tattooerName: s.consultation.tattooer.user.name,
       mode: null,
       status: "TATTOO",
+      idea: ideaLines(s.consultation.lead.tattooSummary),
+      sessionNumber: s.sessionNumber,
+      notes: [
+        s.note?.trim() ? s.note.trim() : null,
+        s.consultation.outcomeNote?.trim()
+          ? `Aus der Beratung: ${s.consultation.outcomeNote.trim()}`
+          : null,
+      ].filter((x): x is string => Boolean(x)),
+      attachments: s.consultation.lead.attachments,
     })),
   ].sort((a, b) => (a.start?.getTime() ?? 0) - (b.start?.getTime() ?? 0));
   const timed = items.filter((i) => i.start && i.end);

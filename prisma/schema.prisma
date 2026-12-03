@@ -209,6 +209,10 @@ model Lead {
   manualUnreadAt          DateTime?
   // The bot asked once more after the customer went quiet (once per silence)
   botNudgeAt              DateTime?
+  // Call list (admin): last call, attempts and until when the contact is hidden from the list
+  lastCallAt              DateTime?
+  callAttempts            Int       @default(0)
+  callSnoozedUntil        DateTime?
   // Admin pin board on the overview: note (e.g. "Anrufen wegen …") and optional day
   pinnedAt                DateTime?
   pinNote                 String?

@@ -65,7 +65,7 @@ export function TattooAppointments({
                 <span className="font-medium">Tattoo bei {p.tattooer.user.name}</span>
                 {plan && <Badge tone="violet">{plan}</Badge>}
                 {p.walkIn ? (
-                  <Badge tone="amber">Laufkunde · ohne Beratung</Badge>
+                  <Badge tone="amber">ohne Beratung</Badge>
                 ) : (
                   <span className="text-xs text-ink-soft">
                     aus der Beratung vom {formatDate(p.startsAt)}

@@ -1,3 +1,4 @@
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import { missingAttendanceWhere } from "@/lib/outcomes/attendance";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -84,6 +85,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           {
             label: "Studio",
             items: [
+              { href: "/admin/calls", label: "Anrufliste", icon: "phone" as const },
               { href: "/admin/dashboard", label: "Auswertung", icon: "report" as const },
               { href: "/admin/billing", label: "Abrechnung", icon: "billing" as const },
               { href: "/admin/tattooers", label: "Tätowierer", icon: "tattooers" as const },
@@ -170,6 +172,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           </div>
         }
       />
+      <PullToRefresh />
       <div className="lg:pl-60 print:pl-0">
         <main className="mx-auto max-w-6xl px-4 py-6 pb-16 sm:px-6 lg:px-8 lg:py-8 print:max-w-none print:p-0">
           {children}

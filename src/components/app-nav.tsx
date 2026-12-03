@@ -19,7 +19,8 @@ export type NavIcon =
   | "whatsapp"
   | "bot"
   | "settings"
-  | "operator";
+  | "operator"
+  | "phone";
 
 export type NavItem = { href: string; label: string; icon: NavIcon; badge?: number };
 export type NavGroup = { label?: string; items: NavItem[] };
@@ -27,6 +28,9 @@ export type NavGroup = { label?: string; items: NavItem[] };
 /** Simple 24px line icons (stroke = currentColor). */
 const ICONS: Record<NavIcon, ReactNode> = {
   home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />,
+  phone: (
+    <path d="M5 4h3.5l2 5-2.5 1.5a11 11 0 0 0 5.5 5.5L15 13.5l5 2V19a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />
+  ),
   leads: (
     <>
       <circle cx="9" cy="8" r="3.5" />

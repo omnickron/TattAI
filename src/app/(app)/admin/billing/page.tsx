@@ -219,7 +219,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/admin/bi
                       <span className="text-ink-soft">
                         {" "}
                         · {l.tattooerName}
-                        {l.walkIn && " · Laufkunde"}
+                        {l.walkIn && " · ohne Beratung"}
                         {l.attendance === "NO_SHOW" && " · nicht erschienen (Anzahlung)"}
                         {l.cancelled && " · abgesagt (Anzahlung einbehalten)"}
                         {!l.priceFinal && !l.cancelled && " · Endpreis offen"}

@@ -94,7 +94,7 @@ function MetricsTable({
             <th className="px-2 py-2 text-right font-medium">Abschlüsse</th>
             <th
               className="px-2 py-2 text-right font-medium"
-              title="Abschlüsse aus Beratungen je stattgefundene Beratung (ohne Laufkunden)"
+              title="Abschlüsse aus Beratungen je stattgefundene Beratung (ohne Tattoos ohne Beratung)"
             >
               Abschlussquote
             </th>
@@ -253,7 +253,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin/
         <Tile
           label="Tattoo-Abschlüsse"
           value={t.won}
-          sub={`${pct(rate(t.wonFromConsultation, t.held))} der stattgefundenen Beratungen${t.walkIns ? ` · ${t.walkIns} Laufkunden` : ""}`}
+          sub={`${pct(rate(t.wonFromConsultation, t.held))} der stattgefundenen Beratungen${t.walkIns ? ` · ${t.walkIns} ohne Beratung` : ""}`}
         />
         <Tile
           label="Umsatz"

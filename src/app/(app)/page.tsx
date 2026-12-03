@@ -1,3 +1,4 @@
+import { AttachmentThumbs, type ThumbAttachment } from "@/components/attachment-thumbs";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -102,6 +103,69 @@ function MoreLink({ href, children }: { href: string; children: ReactNode }) {
     <Link href={href} className="text-sm font-medium text-ink-soft hover:text-ink">
       {children} →
     </Link>
+  );
+}
+
+/** Under a day entry: what is planned / what the customer wants, notes and small pictures. */
+function AppointmentBrief({
+  item,
+  past,
+}: {
+  item: {
+    leadId: string;
+    kind: "CONSULTATION" | "TATTOO";
+    idea: string[];
+    sessionNumber: number | null;
+    notes: string[];
+    attachments: ThumbAttachment[];
+  };
+  past: boolean;
+}) {
+  const images = item.attachments.filter((a) => a.status === "STORED" || a.status === "PENDING");
+  const shown = images.slice(0, 4);
+  if (!item.idea.length && !item.notes.length && !shown.length && !item.sessionNumber) return null;
+  return (
+    <div
+      className={cn(
+        "mb-1 ml-[5rem] space-y-1.5 border-l-2 border-line pb-2 pl-3 text-xs",
+        past && "opacity-55",
+      )}
+    >
+      {item.kind === "TATTOO" && item.sessionNumber && (
+        <p className="font-medium">{item.sessionNumber}. Sitzung</p>
+      )}
+      {item.idea.length > 0 ? (
+        <p className="flex flex-wrap gap-x-3 gap-y-0.5">
+          {item.idea.map((line) => {
+            const [label, ...rest] = line.split(": ");
+            return (
+              <span key={label}>
+                <span className="text-ink-soft">{label}:</span> {rest.join(": ")}
+              </span>
+            );
+          })}
+        </p>
+      ) : (
+        item.kind === "CONSULTATION" && (
+          <p className="text-ink-soft">Noch keine Tattoo-Idee aus dem Chat.</p>
+        )
+      )}
+      {item.notes.map((n) => (
+        <p key={n} className="whitespace-pre-wrap">
+          {n}
+        </p>
+      ))}
+      {shown.length > 0 && (
+        <div className="flex items-center gap-2">
+          <AttachmentThumbs attachments={shown} size="sm" className="w-full max-w-xs grid-cols-4" />
+          {images.length > shown.length && (
+            <Link href={`/leads/${item.leadId}`} className="shrink-0 text-ink-soft hover:text-ink">
+              +{images.length - shown.length}
+            </Link>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -422,60 +486,63 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
               const isCurrent = i.id === currentId;
               const isNext = i.id === nextId;
               return (
-                <li key={i.id} className="flex items-center gap-2">
-                  <Link
-                    href={`/leads/${i.leadId}`}
-                    className={cn(
-                      "grid min-w-0 flex-1 grid-cols-[3.75rem_1fr_auto] items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-muted/60",
-                      past && "opacity-55",
-                      isCurrent &&
-                        "bg-emerald-50 ring-1 ring-emerald-200 dark:bg-emerald-950/40 dark:ring-emerald-900",
-                    )}
-                  >
-                    <span className="text-right tabular-nums">
-                      <span className="block font-semibold">{i.start ? time(i.start) : "—"}</span>
-                      <span className="block text-xs text-ink-soft">
-                        {i.end ? time(i.end) : "ganztägig"}
-                      </span>
-                    </span>
-                    <span className="min-w-0 border-l-2 border-line pl-3">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="truncate font-medium">{i.leadName}</span>
-                        <Badge tone={i.kind === "TATTOO" ? "violet" : "blue"}>
-                          {i.kind === "TATTOO" ? "Tattoo" : "Beratung"}
-                        </Badge>
-                        {i.mode === "PHONE" && (
-                          <Badge tone="amber">{CONSULTATION_MODE_LABELS.PHONE}</Badge>
-                        )}
-                      </span>
-                      <span className="block truncate text-xs text-ink-soft">
-                        {data.isAdmin
-                          ? i.tattooerName
-                          : i.mode === "PHONE" && i.phone
-                            ? i.phone
-                            : ""}
-                        {data.isAdmin && i.mode === "PHONE" && i.phone ? ` · ${i.phone}` : ""}
-                      </span>
-                    </span>
-                    <span className="text-xs font-semibold">
-                      {isCurrent ? (
-                        <span className="text-emerald-700 dark:text-emerald-400">Jetzt</span>
-                      ) : isNext ? (
-                        <span className="text-ink">Als Nächstes</span>
-                      ) : past ? (
-                        <span className="font-normal text-ink-soft">vorbei</span>
-                      ) : null}
-                    </span>
-                  </Link>
-                  {/* Phone consultations: the tattooer calls the customer */}
-                  {i.mode === "PHONE" && i.phone && !past && (
-                    <a
-                      href={`tel:${i.phone}`}
-                      className="shrink-0 rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-muted"
+                <li key={i.id}>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/leads/${i.leadId}`}
+                      className={cn(
+                        "grid min-w-0 flex-1 grid-cols-[3.75rem_1fr_auto] items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-muted/60",
+                        past && "opacity-55",
+                        isCurrent &&
+                          "bg-emerald-50 ring-1 ring-emerald-200 dark:bg-emerald-950/40 dark:ring-emerald-900",
+                      )}
                     >
-                      Anrufen
-                    </a>
-                  )}
+                      <span className="text-right tabular-nums">
+                        <span className="block font-semibold">{i.start ? time(i.start) : "—"}</span>
+                        <span className="block text-xs text-ink-soft">
+                          {i.end ? time(i.end) : "ganztägig"}
+                        </span>
+                      </span>
+                      <span className="min-w-0 border-l-2 border-line pl-3">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="truncate font-medium">{i.leadName}</span>
+                          <Badge tone={i.kind === "TATTOO" ? "violet" : "blue"}>
+                            {i.kind === "TATTOO" ? "Tattoo" : "Beratung"}
+                          </Badge>
+                          {i.mode === "PHONE" && (
+                            <Badge tone="amber">{CONSULTATION_MODE_LABELS.PHONE}</Badge>
+                          )}
+                        </span>
+                        <span className="block truncate text-xs text-ink-soft">
+                          {data.isAdmin
+                            ? i.tattooerName
+                            : i.mode === "PHONE" && i.phone
+                              ? i.phone
+                              : ""}
+                          {data.isAdmin && i.mode === "PHONE" && i.phone ? ` · ${i.phone}` : ""}
+                        </span>
+                      </span>
+                      <span className="text-xs font-semibold">
+                        {isCurrent ? (
+                          <span className="text-emerald-700 dark:text-emerald-400">Jetzt</span>
+                        ) : isNext ? (
+                          <span className="text-ink">Als Nächstes</span>
+                        ) : past ? (
+                          <span className="font-normal text-ink-soft">vorbei</span>
+                        ) : null}
+                      </span>
+                    </Link>
+                    {/* Phone consultations: the tattooer calls the customer */}
+                    {i.mode === "PHONE" && i.phone && !past && (
+                      <a
+                        href={`tel:${i.phone}`}
+                        className="shrink-0 rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-muted"
+                      >
+                        Anrufen
+                      </a>
+                    )}
+                  </div>
+                  <AppointmentBrief item={i} past={past} />
                 </li>
               );
             })}
