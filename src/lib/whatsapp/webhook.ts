@@ -76,6 +76,26 @@ function messageText(m: WaMessage): string {
   return `[${m.type ?? "Nachricht"}]`;
 }
 
+/** The customer's latest message reached them as an answer to a first contact / opening message. */
+async function repliesToOpeningMessage(prisma: PrismaClient, leadId: string, inboundId: string) {
+  const inbound = await prisma.message.findUniqueOrThrow({
+    where: { id: inboundId },
+    select: { sentAt: true },
+  });
+  const last = await prisma.message.findFirst({
+    where: {
+      leadId,
+      direction: "OUTBOUND",
+      sentAt: { lte: inbound.sentAt },
+      // Undelivered messages were never seen by the customer
+      NOT: { status: "failed" },
+    },
+    orderBy: { sentAt: "desc" },
+    select: { outbound: { select: { kind: true } } },
+  });
+  return last?.outbound?.kind === "FIRST_CONTACT" || last?.outbound?.kind === "INTRO_MESSAGE";
+}
+
 async function handleInbound(prisma: PrismaClient, m: WaMessage, now: Date, push?: PushSender) {
   const e164 = `+${m.from.replace(/^\+/, "")}`;
   const lead = await prisma.lead.findFirst({
@@ -146,8 +166,15 @@ async function handleInbound(prisma: PrismaClient, m: WaMessage, now: Date, push
   // Handled by hand: show the message once in the app and push it to the team
   await notifyManualMessage(prisma, lead, body, now, push);
 
-  // First reply of this customer: the configured voice memo follows (worker, before the bot)
-  if (!optOut && !lead.lastInboundAt && !lead.whatsappOptOut)
+  // First reply of this customer to the opening messages: the configured voice memo follows
+  // (worker, before the bot). Not after a reply to a follow-up, a "Wieder anschreiben"
+  // template or a message from the team – the memo belongs to the opening sequence.
+  if (
+    !optOut &&
+    !lead.lastInboundAt &&
+    !lead.whatsappOptOut &&
+    (await repliesToOpeningMessage(prisma, lead.id, messageId))
+  )
     await queueFirstReplyVoiceMemo(prisma, lead.id);
 
   // Images/documents (e.g. reference pictures) are downloaded by the worker.
