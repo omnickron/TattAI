@@ -902,8 +902,8 @@ export async function rescheduleConsultation(
 
 /**
  * Manual move of a consultation by admin/tattooer: same tattooer, new start.
- * Only conflicts are checked (other consultations, tattoo sessions, Google busy,
- * buffer) – not the availability windows, since the time was agreed personally.
+ * Only conflicts are checked (other consultations, tattoo sessions, Google busy) – not the
+ * availability windows nor the buffer, since the time was agreed personally.
  */
 export async function moveConsultation(
   deps: SchedulingDeps,
@@ -932,24 +932,23 @@ export async function moveConsultation(
   const newEnd = new Date(newStart.getTime() + profile.consultationMinutes * MIN);
 
   // Busy times: consultations, tattoo sessions, blockers/absences and Google.
+  // No buffer: a person sets the time on purpose (directly after another one is fine)
   const conflict = await findConflict(deps, profile, newStart, newEnd, {
     excludeConsultationId: c.id,
-    bufferMinutes: profile.bufferMinutes,
   });
   if (conflict) throw new BookingError("NO_TATTOOER_FREE", conflict);
 
   try {
     await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BOOKING_LOCK_KEY})`;
-      const buffer = profile.bufferMinutes * MIN;
       const clash = await tx.consultation.count({
         where: {
           id: { not: c.id },
           tattooerId: profile.id,
           status: { not: "CANCELLED" },
           walkIn: false,
-          startsAt: { lt: new Date(newEnd.getTime() + buffer) },
-          endsAt: { gt: new Date(newStart.getTime() - buffer) },
+          startsAt: { lt: newEnd },
+          endsAt: { gt: newStart },
         },
       });
       if (clash)
@@ -961,8 +960,8 @@ export async function moveConsultation(
         where: {
           cancelled: false,
           consultation: { tattooerId: profile.id, status: "HELD" },
-          startsAt: { not: null, lt: new Date(newEnd.getTime() + buffer) },
-          endsAt: { gt: new Date(newStart.getTime() - buffer) },
+          startsAt: { not: null, lt: newEnd },
+          endsAt: { gt: newStart },
         },
       });
       if (sessionClash) {
@@ -1118,8 +1117,8 @@ export async function createManualConsultation(
     );
   const profile = await profileForManual(prisma, input.tattooerId);
   const endsAt = new Date(input.startsAt.getTime() + profile.consultationMinutes * MIN);
+  // No buffer for manual entries: back-to-back appointments are allowed on purpose
   const conflict = await findConflict(deps, profile, input.startsAt, endsAt, {
-    bufferMinutes: profile.bufferMinutes,
     ignoreCalendarBusy: input.ignoreCalendarBusy,
   });
   if (conflict) throw new BookingError("NO_TATTOOER_FREE", conflict);
