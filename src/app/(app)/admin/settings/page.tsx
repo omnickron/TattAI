@@ -207,7 +207,7 @@ export default async function SettingsPage() {
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-ink-soft">Webhook-URL</dt>
-              <dd className="font-mono text-xs">
+              <dd className="min-w-0 break-all text-right font-mono text-xs">
                 {(process.env.APP_URL ?? "") + "/api/webhooks/meta"}
               </dd>
             </div>
@@ -220,7 +220,7 @@ export default async function SettingsPage() {
               {failedEvents.map((e) => (
                 <li key={e.id} className="py-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs">{e.externalId}</span>
+                    <span className="break-all font-mono text-xs">{e.externalId}</span>
                     <Badge tone={e.status === "DEAD" ? "red" : "amber"}>
                       {e.status === "DEAD" ? "aufgegeben" : `Versuch ${e.attempts}`}
                     </Badge>

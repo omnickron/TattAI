@@ -328,3 +328,20 @@ html[data-splash-done] .splash {
 .faq details[open] .faq-icon {
   transform: rotate(45deg);
 }
+
+/*
+ * iPhone zooms into a page when a form field with a font smaller than 16px gets the focus
+ * (and stays zoomed in, cutting off the page). On phone widths all fields use 16px.
+ */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* Long words (links, e-mail addresses in chats) wrap instead of widening the page */
+main {
+  overflow-wrap: break-word;
+}
