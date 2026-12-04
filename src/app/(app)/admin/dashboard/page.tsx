@@ -202,10 +202,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin/
           </Link>
         ))}
       </div>
-      <form className="mb-5 grid gap-2 sm:grid-cols-[auto_auto_1fr_1fr_auto]">
+      {/* Phones: dates side by side, filters and button below */}
+      <form className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-[auto_auto_1fr_1fr_auto] [&>*]:min-w-0">
         <Input type="date" name="from" defaultValue={from} aria-label="Von" />
         <Input type="date" name="to" defaultValue={to} aria-label="Bis" />
-        <Select name="campaign" defaultValue={campaign ?? ""} aria-label="Kampagne">
+        <Select
+          name="campaign"
+          defaultValue={campaign ?? ""}
+          aria-label="Kampagne"
+          className="col-span-2 sm:col-span-1"
+        >
           <option value="">Alle Kampagnen</option>
           {campaigns.map((c) => (
             <option key={c.metaCampaignId} value={c.metaCampaignId!}>
@@ -214,7 +220,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin/
           ))}
           <option value="none">Ohne Kampagne</option>
         </Select>
-        <Select name="tattooer" defaultValue={tattooerId ?? ""} aria-label="Tätowierer">
+        <Select
+          name="tattooer"
+          defaultValue={tattooerId ?? ""}
+          aria-label="Tätowierer"
+          className="col-span-2 sm:col-span-1"
+        >
           <option value="">Alle Tätowierer</option>
           {tattooers.map((x) => (
             <option key={x.id} value={x.id}>
@@ -223,7 +234,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin/
             </option>
           ))}
         </Select>
-        <div className="flex gap-2">
+        <div className="col-span-2 flex gap-2 sm:col-span-1">
           <Button type="submit">Anzeigen</Button>
           {(campaign || tattooerId) && (
             <ButtonLink href={`/admin/dashboard?from=${from}&to=${to}`} variant="ghost">
@@ -290,7 +301,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin/
         </p>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <Card>
           <CardTitle>Vom Lead zum Tattoo</CardTitle>
           <FunnelChart
