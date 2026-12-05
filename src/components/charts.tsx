@@ -86,11 +86,12 @@ export function FunnelChart({
       {steps.map((s) => (
         <li
           key={s.label}
-          className="group grid grid-cols-[9rem_1fr] items-center gap-3 text-sm sm:grid-cols-[11rem_1fr]"
+          // minmax(0, 1fr): the bar width (in %) must not widen its own column on phones
+          className="group grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-3 text-sm sm:grid-cols-[11rem_minmax(0,1fr)]"
         >
           <span className="text-ink-soft">{s.label}</span>
           <div
-            className="flex items-center gap-2"
+            className="flex min-w-0 items-center gap-2"
             title={`${s.label}: ${s.value}${s.note ? ` (${s.note})` : ""}`}
           >
             <span

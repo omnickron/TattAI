@@ -25,11 +25,13 @@ export interface Knowledge {
   forbiddenWords: string | null;
   noGos: string | null;
   links: KnowledgeLinks;
+  /** Voice message from a customer: hand over (default) or ask to write it */
+  voiceReplyMode: "HANDOVER" | "ASK_TEXT";
   faq: QA[];
   objections: QA[];
 }
 
-export type TextField = Exclude<keyof Knowledge, "links" | "faq" | "objections">;
+export type TextField = Exclude<keyof Knowledge, "links" | "faq" | "objections" | "voiceReplyMode">;
 
 export interface FieldDef {
   name: TextField;
@@ -272,6 +274,7 @@ export function parseLinks(value: unknown): KnowledgeLinks {
 
 export function emptyKnowledge(): Knowledge {
   return {
+    voiceReplyMode: "HANDOVER",
     assistantName: null,
     about: null,
     team: null,
@@ -297,6 +300,7 @@ export function toKnowledge(row: Record<string, unknown> | null): Knowledge {
   k.links = parseLinks(row.links);
   k.faq = parseQAList(row.faq);
   k.objections = parseQAList(row.objections);
+  k.voiceReplyMode = row.voiceReplyMode === "ASK_TEXT" ? "ASK_TEXT" : "HANDOVER";
   return k;
 }
 

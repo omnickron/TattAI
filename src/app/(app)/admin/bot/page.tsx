@@ -21,7 +21,7 @@ import {
 } from "@/lib/bot/knowledge";
 import { prisma } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
-import { saveKnowledgeSection } from "./actions";
+import { saveKnowledgeSection, saveVoiceReplyMode } from "./actions";
 import { BotStatusLine } from "./status-line";
 import { QAEditor } from "./qa-editor";
 
@@ -105,6 +105,51 @@ export default async function BotPage() {
               </ul>
             </div>
           )}
+        </Card>
+        <Card>
+          <CardTitle>Sprachnachrichten von Kunden</CardTitle>
+          <p className="mb-3 text-sm text-ink-soft">
+            Der Bot kann Sprachnachrichten nicht anhören. Ihr könnt sie im Chat abspielen.
+          </p>
+          <ActionForm action={saveVoiceReplyMode}>
+            <fieldset className="space-y-2 text-sm">
+              <label className="flex items-start gap-2">
+                <input
+                  type="radio"
+                  name="voiceReplyMode"
+                  value="HANDOVER"
+                  defaultChecked={k.voiceReplyMode !== "ASK_TEXT"}
+                  className="mt-1"
+                />
+                <span>
+                  <span className="font-medium">An euch übergeben</span> (Standard)
+                  <span className="block text-xs text-ink-soft">
+                    Der Bot antwortet nicht, schaltet sich im Chat ab und meldet „Braucht euch“.
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2">
+                <input
+                  type="radio"
+                  name="voiceReplyMode"
+                  value="ASK_TEXT"
+                  defaultChecked={k.voiceReplyMode === "ASK_TEXT"}
+                  className="mt-1"
+                />
+                <span>
+                  <span className="font-medium">Um Text bitten</span>
+                  <span className="block text-xs text-ink-soft">
+                    Der Bot schreibt, dass er Sprachnachrichten gerade leider nicht abhören kann,
+                    und bittet darum, das Wichtigste kurz zu schreiben. Danach macht er normal
+                    weiter.
+                  </span>
+                </span>
+              </label>
+            </fieldset>
+            <Button type="submit" variant="secondary">
+              Speichern
+            </Button>
+          </ActionForm>
         </Card>
         <Card>
           <CardTitle>Gilt immer</CardTitle>

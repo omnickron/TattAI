@@ -400,6 +400,54 @@ describe("bot inbox (worker)", () => {
     expect(done.every((d) => d.status === "PROCESSED")).toBe(true);
   });
 
+  it("asks for a written message instead when the studio chose so", async () => {
+    await prisma.botKnowledge.update({ where: { id: 1 }, data: { voiceReplyMode: "ASK_TEXT" } });
+    await processWhatsAppWebhook(
+      prisma,
+      {
+        object: "whatsapp_business_account",
+        entry: [
+          {
+            changes: [
+              {
+                field: "messages",
+                value: {
+                  messages: [
+                    {
+                      id: "in-v",
+                      from: "4915112345678",
+                      type: "audio",
+                      audio: { id: "media-2", mime_type: "audio/ogg; codecs=opus", voice: true },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      },
+      NOW,
+    );
+    await prisma.botDelivery.updateMany({ data: { nextAttemptAt: NOW } });
+    const brain = new ScriptedBrain([
+      () =>
+        reply([
+          answer(
+            "Sprachnachrichten kann ich gerade leider nicht abhören – magst du mir kurz schreiben, worum es geht?",
+          ),
+        ]),
+    ]);
+    const later = new Date(NOW.getTime() + 30_000);
+    expect(await processBotInbox({ ...base, brain, now: () => later })).toMatchObject({
+      answered: 1,
+      handedOver: 0,
+    });
+    expect(JSON.stringify(brain.calls[0].system)).toContain("nicht abhören kannst");
+    expect(String(brain.calls[0].messages[0].content)).toContain("[Sprachnachricht]");
+    expect(wa.texts).toHaveLength(1);
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: leadId } })).botEnabled).toBe(true);
+  });
+
   it("waits for a pause, answers several messages once and retries failures", async () => {
     await processWhatsAppWebhook(prisma, inbound("in1", "Hi"), NOW);
     await processWhatsAppWebhook(prisma, inbound("in2", "Ich hätte gern eine Rose"), NOW);

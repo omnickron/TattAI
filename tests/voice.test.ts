@@ -222,21 +222,68 @@ describe("voice memos", () => {
     expect(wa.uploads).toBe(1);
   });
 
-  it("goes out automatically once, after the customer's first reply", async () => {
+  /** An automatic template message the customer received (or not: status "failed"). */
+  async function templateSent(
+    leadId: string,
+    kind: "FIRST_CONTACT" | "INTRO_MESSAGE" | "FOLLOW_UP",
+    minutesAgo: number,
+    status = "delivered",
+  ) {
+    const o = await prisma.outboundMessage.create({
+      data: {
+        leadId,
+        kind,
+        dedupeKey: `${kind}:${leadId}:${minutesAgo}`,
+        notBefore: NOW,
+        status: status === "failed" ? "FAILED" : "SENT",
+      },
+    });
+    await prisma.message.create({
+      data: {
+        leadId,
+        direction: "OUTBOUND",
+        templateName: kind.toLowerCase(),
+        status,
+        outboundId: o.id,
+        sentAt: new Date(NOW.getTime() - minutesAgo * 60_000),
+      },
+    });
+  }
+
+  async function memoAfterFirstReply() {
     const m = await memo();
     await prisma.messagingSettings.upsert({
       where: { id: 1 },
       update: { firstReplyVoiceMemoId: m.id },
       create: { id: 1, firstReplyVoiceMemoId: m.id },
     });
+    return m;
+  }
+
+  it("is not sent when the first reply answers a follow-up (opening messages never arrived)", async () => {
+    await memoAfterFirstReply();
     const l = await lead();
+    await templateSent(l.id, "FIRST_CONTACT", 3000, "failed");
+    await templateSent(l.id, "INTRO_MESSAGE", 2000, "failed");
+    await templateSent(l.id, "FOLLOW_UP", 30);
+    await processWhatsAppWebhook(prisma, inbound("wamid.f1", "👍"), NOW);
+    expect(await prisma.voiceMemoSend.count()).toBe(0);
+  });
+
+  it("goes out automatically once, after the customer's first reply", async () => {
+    const m = await memoAfterFirstReply();
+    const l = await lead();
+    await templateSent(l.id, "FIRST_CONTACT", 120);
+    await templateSent(l.id, "INTRO_MESSAGE", 30);
     await processWhatsAppWebhook(prisma, inbound("wamid.in1", "Hi!"), NOW);
     await processWhatsAppWebhook(prisma, inbound("wamid.in2", "Noch was"), NOW);
     expect(await prisma.voiceMemoSend.count()).toBe(1);
     expect(await processVoiceMemoSends(prisma, wa, NOW, dir)).toEqual({ sent: 1 });
     expect(await processVoiceMemoSends(prisma, wa, NOW, dir)).toEqual({ sent: 0 });
     expect(wa.audio).toHaveLength(1);
-    const chat = await prisma.message.findMany({ where: { leadId: l.id, direction: "OUTBOUND" } });
+    const chat = await prisma.message.findMany({
+      where: { leadId: l.id, direction: "OUTBOUND", voiceMemoId: { not: null } },
+    });
     expect(chat.map((c) => c.voiceMemoId)).toEqual([m.id]);
   });
 
