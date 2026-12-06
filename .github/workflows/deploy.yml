@@ -1,0 +1,74 @@
+# After every merge into main: type check and tests, then update the server.
+# The server part only runs once the repository variable DEPLOY_ENABLED is "true"
+# (setup: docs/deploy-automatisch.md).
+name: Test und Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: needl
+          POSTGRES_PASSWORD: needl
+          POSTGRES_DB: needl_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U needl" --health-interval 5s --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://needl:needl@localhost:5432/needl_test
+      TEST_DATABASE_URL: postgresql://needl:needl@localhost:5432/needl_test
+      APP_URL: http://localhost:3000
+      APP_TIMEZONE: Europe/Berlin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: ffmpeg (Sprachnachrichten-Tests)
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - name: Wegwerf-Schlüssel nur für die Tests
+        run: echo "TOKEN_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Typprüfung
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+
+  deploy:
+    needs: test
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Server aktualisieren
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The key on the server may only run the update (forced command), nothing else
+          ssh -i ~/.ssh/deploy_key -p "${PORT:-22}" -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes "$USER@$HOST" deploy
