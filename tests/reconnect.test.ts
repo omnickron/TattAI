@@ -53,7 +53,7 @@ beforeEach(async () => {
   templateId = (
     await prisma.whatsAppTemplate.create({
       data: {
-        purpose: "RECONNECT",
+        purpose: "FOLLOW_UP",
         name: "wieder_melden",
         bodyText: text,
         status: "APPROVED",
@@ -62,6 +62,17 @@ beforeEach(async () => {
       },
     })
   ).id;
+  // Reminders are not offered (they need a consultation)
+  await prisma.whatsAppTemplate.create({
+    data: {
+      purpose: "REMINDER",
+      name: "erinnerung",
+      bodyText: "Hi {{Vorname}}, bis morgen!",
+      status: "APPROVED",
+      approvedName: "erinnerung",
+      approvedText: "Hi {{Vorname}}, bis morgen!",
+    },
+  });
   // Not approved yet: not offered
   await prisma.whatsAppTemplate.create({
     data: {
@@ -74,7 +85,7 @@ beforeEach(async () => {
 });
 
 describe("Wieder anschreiben", () => {
-  it("offers only approved templates and sends one with the customer's values", async () => {
+  it("offers approved follow-up templates and sends one with the customer's values", async () => {
     expect((await reconnectTemplates(prisma)).map((t) => t.name)).toEqual(["wieder_melden"]);
     const msg = await sendReconnectTemplate(deps, { leadId, templateId, userId });
     expect(sent).toEqual([

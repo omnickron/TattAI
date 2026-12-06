@@ -58,6 +58,7 @@ Sprache der Oberfläche und aller Texte für Nutzer: Deutsch. Code, Variablen un
 - Erstkontakt nur mit vorab von Meta genehmigten Templates. Freie Nachrichten nur im 24-Stunden-Fenster nach Antwort des Kunden.
 - Ablauf nach dem Lead-Formular (Entscheidung vom 11.11.2026): 1. Erstkontakt per Template sofort (optional mit Ruhezeit, z. B. 21–8 Uhr). 2. Beliebig viele weitere Erstnachrichten per Template, jeweils zur nächsten Sendezeit – immer, auch wenn der Kunde schon geantwortet hat. Der Bot übernimmt erst, wenn die letzte Erstnachricht verschickt ist. 3. Ohne Antwort folgt das Nachfassen, gerechnet ab der letzten Erstnachricht.
 - Das Formular muss eine Einwilligung für den WhatsApp-Kontakt enthalten, die am Lead gespeichert wird (Zeitstempel und Wortlaut).
+- Nach Ablauf des 24-Stunden-Fensters schreibt das Team einen Kunden aus dem Chat mit einer genehmigten Nachfass-Vorlage wieder an; eine eigene Kategorie „Wieder anschreiben“ gibt es nicht (Entscheidung vom 06.12.2026).
 - Erinnerungen vor dem Termin (z. B. 24 h und 2 h vorher) per Template.
 - Eingehende und ausgehende Nachrichten werden pro Lead gespeichert.
 

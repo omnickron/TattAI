@@ -262,8 +262,8 @@ export function ChatSection({
               </ActionForm>
             ) : (
               <p className="text-xs text-ink-soft">
-                Noch keine genehmigte Vorlage zum Wieder-Anschreiben. Lege unter WhatsApp → Texte
-                eine Vorlage mit dem Zweck „Wieder anschreiben“ an und reiche sie bei Meta ein.
+                Noch keine genehmigte Nachfass-Vorlage. Lege unter WhatsApp → Texte eine Vorlage mit
+                dem Zweck „Nachfassen“ an und reiche sie bei Meta ein.
               </p>
             )}
           </>

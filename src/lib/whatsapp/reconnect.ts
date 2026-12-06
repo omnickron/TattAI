@@ -1,6 +1,7 @@
 /**
  * "Wieder anschreiben": when the 24-hour window is closed, WhatsApp only lets approved
- * templates through. A person picks a template of the purpose RECONNECT in the chat and
+ * templates through. A person picks an approved follow-up template ("Nachfassen", or one of
+ * the older purpose "Wieder anschreiben") in the chat and
  * sends it right away; when the customer answers, the window is open again. The person
  * takes the chat over (bot off), as with a manual reply.
  */
@@ -12,10 +13,17 @@ import { ALLOWED_VARIABLES, compileTemplate, renderTemplate } from "./template-t
 
 export class ReconnectError extends Error {}
 
+/** Templates offered for writing to a customer again: the follow-up texts (decision 06.12.2026). */
+export const RECONNECT_PURPOSES = ["FOLLOW_UP", "RECONNECT"] as const;
+
 /** Approved templates for "Wieder anschreiben" (for the chat). */
 export async function reconnectTemplates(prisma: Pick<PrismaClient, "whatsAppTemplate">) {
   return prisma.whatsAppTemplate.findMany({
-    where: { purpose: "RECONNECT", approvedName: { not: null }, approvedText: { not: null } },
+    where: {
+      purpose: { in: [...RECONNECT_PURPOSES] },
+      approvedName: { not: null },
+      approvedText: { not: null },
+    },
     orderBy: { name: "asc" },
     select: { id: true, name: true, approvedText: true },
   });
@@ -34,7 +42,7 @@ export async function sendReconnectTemplate(
   if (lead.whatsappOptOut)
     throw new ReconnectError("Der Kunde möchte keine WhatsApp-Nachrichten mehr (Opt-out).");
   const template = await prisma.whatsAppTemplate.findFirst({
-    where: { id: input.templateId, purpose: "RECONNECT" },
+    where: { id: input.templateId, purpose: { in: [...RECONNECT_PURPOSES] } },
   });
   if (!template?.approvedName || !template.approvedText)
     throw new ReconnectError("Diese Vorlage ist (noch) nicht von Meta genehmigt.");
