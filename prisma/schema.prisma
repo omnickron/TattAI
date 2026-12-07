@@ -869,6 +869,9 @@ model BotKnowledge {
   // [{ q, a }]
   faq              Json?
   objections       Json?
+  // Customer sends a voice message: HANDOVER (to the team, default) or ASK_TEXT (the bot
+  // says it cannot listen right now and asks for a short written message)
+  voiceReplyMode   String   @default("HANDOVER")
   updatedById      String?
   updatedAt        DateTime @updatedAt
 }

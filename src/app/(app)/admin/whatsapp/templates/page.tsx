@@ -177,7 +177,10 @@ export default async function TemplatesPage({
           <CardTitle>Neuer Text</CardTitle>
           <ActionForm action={createTemplate}>
             <NewTemplateFields
-              purposes={Object.entries(PURPOSE_LABELS).map(([value, label]) => ({ value, label }))}
+              // "Wieder anschreiben" is no separate purpose any more: follow-up texts are offered
+              purposes={Object.entries(PURPOSE_LABELS)
+                .filter(([value]) => value !== "RECONNECT")
+                .map(([value, label]) => ({ value, label }))}
               variablesByPurpose={Object.fromEntries(
                 Object.keys(PURPOSE_LABELS).map((p) => [
                   p,

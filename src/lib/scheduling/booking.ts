@@ -2,6 +2,7 @@
  * Booking service: available slots across tattooers, fair assignment and
  * double-booking-safe booking (DB first, then calendar, rollback on failure).
  */
+import { backToBackStarts } from "./compact";
 import { notifyAppointment } from "./notify";
 import type { PushSender } from "../push";
 import type { ConsultationMode, PrismaClient } from "@/generated/prisma/client";
@@ -902,8 +903,8 @@ export async function rescheduleConsultation(
 
 /**
  * Manual move of a consultation by admin/tattooer: same tattooer, new start.
- * Only conflicts are checked (other consultations, tattoo sessions, Google busy,
- * buffer) – not the availability windows, since the time was agreed personally.
+ * Only conflicts are checked (other consultations, tattoo sessions, Google busy) – not the
+ * availability windows nor the buffer, since the time was agreed personally.
  */
 export async function moveConsultation(
   deps: SchedulingDeps,
@@ -932,24 +933,23 @@ export async function moveConsultation(
   const newEnd = new Date(newStart.getTime() + profile.consultationMinutes * MIN);
 
   // Busy times: consultations, tattoo sessions, blockers/absences and Google.
+  // No buffer: a person sets the time on purpose (directly after another one is fine)
   const conflict = await findConflict(deps, profile, newStart, newEnd, {
     excludeConsultationId: c.id,
-    bufferMinutes: profile.bufferMinutes,
   });
   if (conflict) throw new BookingError("NO_TATTOOER_FREE", conflict);
 
   try {
     await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BOOKING_LOCK_KEY})`;
-      const buffer = profile.bufferMinutes * MIN;
       const clash = await tx.consultation.count({
         where: {
           id: { not: c.id },
           tattooerId: profile.id,
           status: { not: "CANCELLED" },
           walkIn: false,
-          startsAt: { lt: new Date(newEnd.getTime() + buffer) },
-          endsAt: { gt: new Date(newStart.getTime() - buffer) },
+          startsAt: { lt: newEnd },
+          endsAt: { gt: newStart },
         },
       });
       if (clash)
@@ -961,8 +961,8 @@ export async function moveConsultation(
         where: {
           cancelled: false,
           consultation: { tattooerId: profile.id, status: "HELD" },
-          startsAt: { not: null, lt: new Date(newEnd.getTime() + buffer) },
-          endsAt: { gt: new Date(newStart.getTime() - buffer) },
+          startsAt: { not: null, lt: newEnd },
+          endsAt: { gt: newStart },
         },
       });
       if (sessionClash) {
@@ -1118,8 +1118,8 @@ export async function createManualConsultation(
     );
   const profile = await profileForManual(prisma, input.tattooerId);
   const endsAt = new Date(input.startsAt.getTime() + profile.consultationMinutes * MIN);
+  // No buffer for manual entries: back-to-back appointments are allowed on purpose
   const conflict = await findConflict(deps, profile, input.startsAt, endsAt, {
-    bufferMinutes: profile.bufferMinutes,
     ignoreCalendarBusy: input.ignoreCalendarBusy,
   });
   if (conflict) throw new BookingError("NO_TATTOOER_FREE", conflict);
@@ -1307,4 +1307,56 @@ export async function createWalkInProject(
     return c;
   });
   return project.id;
+}
+
+/**
+ * Of the given free times, those at which the fairly chosen tattooer would get an appointment
+ * right before or after an existing one (see compact.ts). Used to offer such times first.
+ */
+export async function backToBackSlotStarts(
+  deps: SchedulingDeps,
+  slots: PooledSlot[],
+): Promise<Set<number>> {
+  if (!slots.length) return new Set();
+  const { prisma } = deps;
+  const ids = [...new Set(slots.flatMap((s) => s.tattooers.map((t) => t.tattooerId)))];
+  const from = new Date(slots[0].start.getTime() - DAY);
+  const to = new Date(slots[slots.length - 1].start.getTime() + DAY);
+  const [members, consultations, sessions, profiles] = await Promise.all([
+    loadFairnessMembers(prisma, nowOf(deps)).then((r) => r.members),
+    prisma.consultation.findMany({
+      where: {
+        tattooerId: { in: ids },
+        status: { not: "CANCELLED" },
+        walkIn: false,
+        startsAt: { lt: to },
+        endsAt: { gt: from },
+      },
+      select: { tattooerId: true, startsAt: true, endsAt: true },
+    }),
+    prisma.tattooBooking.findMany({
+      where: {
+        cancelled: false,
+        consultation: { tattooerId: { in: ids } },
+        startsAt: { not: null, lt: to },
+        endsAt: { gt: from },
+      },
+      select: { startsAt: true, endsAt: true, consultation: { select: { tattooerId: true } } },
+    }),
+    prisma.tattooerProfile.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, bufferMinutes: true },
+    }),
+  ]);
+  const booked = new Map<string, Interval[]>();
+  const add = (id: string, start: Date, end: Date) =>
+    booked.set(id, [...(booked.get(id) ?? []), { start, end }]);
+  for (const c of consultations) add(c.tattooerId, c.startsAt, c.endsAt);
+  for (const s of sessions) add(s.consultation.tattooerId, s.startsAt!, s.endsAt!);
+  return backToBackStarts({
+    slots,
+    members,
+    booked,
+    bufferMinutes: new Map(profiles.map((p) => [p.id, p.bufferMinutes])),
+  });
 }

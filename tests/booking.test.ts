@@ -455,6 +455,33 @@ describe("manual entries from the calendar", () => {
     ).toBe(false);
   });
 
+  it("allows back-to-back manual consultations despite the buffer", async () => {
+    const withBuffer = await tattooer("Mo", 1, { buffer: 30 });
+    await createManualConsultation(deps, {
+      leadId: await lead(),
+      tattooerId: withBuffer,
+      startsAt: at("16:30"),
+      mode: "ON_SITE",
+    });
+    // 30-minute consultation 16:30–17:00 → the next one may start at 17:00
+    const next = await createManualConsultation(deps, {
+      leadId: await lead(),
+      tattooerId: withBuffer,
+      startsAt: at("17:00"),
+      mode: "ON_SITE",
+    });
+    expect(next.startsAt).toEqual(at("17:00"));
+    // Overlapping is still refused
+    await expect(
+      createManualConsultation(deps, {
+        leadId: await lead(),
+        tattooerId: withBuffer,
+        startsAt: at("17:15"),
+        mode: "ON_SITE",
+      }),
+    ).rejects.toMatchObject({ code: "NO_TATTOOER_FREE" });
+  });
+
   it("warns about a busy time in Google/TeamUp, but can enter it anyway", async () => {
     calendar.busy.set(ids.a, [{ start: at("15:00"), end: at("16:00") }]);
     const input = { tattooerId: ids.a, startsAt: at("15:00"), mode: "ON_SITE" as const };

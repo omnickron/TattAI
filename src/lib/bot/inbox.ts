@@ -87,6 +87,13 @@ export async function processBotInbox(deps: BrainDeps, limit = 10) {
     delayMinSeconds: settings.botReplyDelayMinSeconds,
     delayMaxSeconds: settings.botReplyDelayMaxSeconds,
   };
+  const voiceReplyMode =
+    (
+      await prisma.botKnowledge.findUnique({
+        where: { id: 1 },
+        select: { voiceReplyMode: true },
+      })
+    )?.voiceReplyMode ?? "HANDOVER";
   const byLead = new Map<string, typeof due>();
   for (const d of due) if (d.leadId) byLead.set(d.leadId, [...(byLead.get(d.leadId) ?? []), d]);
 
@@ -131,8 +138,9 @@ export async function processBotInbox(deps: BrainDeps, limit = 10) {
       continue;
     }
 
-    // Voice message from the customer: the bot cannot listen – it hands over without a reply
-    if (hasVoiceMessage(list)) {
+    // Voice message from the customer: the bot cannot listen – by default it hands over
+    // without a reply; with "ASK_TEXT" (Bot-Wissen) it answers and asks for a written message
+    if (voiceReplyMode !== "ASK_TEXT" && hasVoiceMessage(list)) {
       await handOverChat(deps, leadId, VOICE_HANDOVER_REASON, now);
       await prisma.botTurn.create({
         data: { leadId, outcome: "handover", error: VOICE_HANDOVER_REASON },

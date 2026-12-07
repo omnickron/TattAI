@@ -73,7 +73,8 @@ export function Field({
 export function Card({ className, ...props }: ComponentProps<"section">) {
   return (
     <section
-      className={cn("rounded-xl border border-line bg-surface p-4 sm:p-5", className)}
+      // min-w-0: a card never grows wider than its grid column (long words, URLs, charts)
+      className={cn("min-w-0 rounded-xl border border-line bg-surface p-4 sm:p-5", className)}
       {...props}
     />
   );

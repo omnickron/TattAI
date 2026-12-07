@@ -176,6 +176,42 @@ beforeEach(async () => {
 afterAll(() => prisma.$disconnect());
 
 describe("bot turn", () => {
+  it("offers times right after an existing appointment first, without the marker", async () => {
+    // Alex (Mon 10:00–12:00) already has 10:00–10:30 on the next Monday
+    const alex = await prisma.tattooerProfile.findFirstOrThrow();
+    const other = await prisma.lead.create({
+      data: { source: "MANUAL", name: "Vorher", status: "CONSULTATION_BOOKED" },
+    });
+    const nextMonday = zonedTimeToUtc("2026-11-09", 10 * 60);
+    await prisma.consultation.create({
+      data: {
+        leadId: other.id,
+        tattooerId: alex.id,
+        startsAt: nextMonday,
+        endsAt: new Date(nextMonday.getTime() + 30 * 60_000),
+      },
+    });
+    let toolText = "";
+    const brain = new ScriptedBrain([
+      () => reply([tool("freie_termine", { von: "2026-11-09", bis: "2026-11-09" })]),
+      (p) => {
+        toolText = lastToolResults(p);
+        return reply([
+          answer(
+            "Ich hätte diese Zeiten frei:\nMo., 09.11. – 10:30 Uhr ★ bevorzugt\nWas passt dir?",
+          ),
+        ]);
+      },
+    ]);
+    await runBotTurn({ ...base, brain }, leadId);
+    const lines = toolText.split("\n");
+    expect(lines.find((l) => l.includes("10:30"))).toContain("★ bevorzugt");
+    expect(lines.filter((l) => l.includes("★")).length).toBe(1);
+    expect(wa.texts[0]).toBe(
+      "Ich hätte diese Zeiten frei:\nMo., 09.11. – 10:30 Uhr\nWas passt dir?",
+    );
+  });
+
   it("offers real slots, books one and confirms it", async () => {
     const brain = new ScriptedBrain([
       () => reply([tool("freie_termine", { von: null, bis: null })]),
@@ -398,6 +434,54 @@ describe("bot inbox (worker)", () => {
     ]);
     const done = await prisma.botDelivery.findMany({ where: { event: "message.received" } });
     expect(done.every((d) => d.status === "PROCESSED")).toBe(true);
+  });
+
+  it("asks for a written message instead when the studio chose so", async () => {
+    await prisma.botKnowledge.update({ where: { id: 1 }, data: { voiceReplyMode: "ASK_TEXT" } });
+    await processWhatsAppWebhook(
+      prisma,
+      {
+        object: "whatsapp_business_account",
+        entry: [
+          {
+            changes: [
+              {
+                field: "messages",
+                value: {
+                  messages: [
+                    {
+                      id: "in-v",
+                      from: "4915112345678",
+                      type: "audio",
+                      audio: { id: "media-2", mime_type: "audio/ogg; codecs=opus", voice: true },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      },
+      NOW,
+    );
+    await prisma.botDelivery.updateMany({ data: { nextAttemptAt: NOW } });
+    const brain = new ScriptedBrain([
+      () =>
+        reply([
+          answer(
+            "Sprachnachrichten kann ich gerade leider nicht abhören – magst du mir kurz schreiben, worum es geht?",
+          ),
+        ]),
+    ]);
+    const later = new Date(NOW.getTime() + 30_000);
+    expect(await processBotInbox({ ...base, brain, now: () => later })).toMatchObject({
+      answered: 1,
+      handedOver: 0,
+    });
+    expect(JSON.stringify(brain.calls[0].system)).toContain("nicht abhören kannst");
+    expect(String(brain.calls[0].messages[0].content)).toContain("[Sprachnachricht]");
+    expect(wa.texts).toHaveLength(1);
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: leadId } })).botEnabled).toBe(true);
   });
 
   it("waits for a pause, answers several messages once and retries failures", async () => {
