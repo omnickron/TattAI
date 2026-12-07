@@ -10,6 +10,7 @@ import type { ConsultationMode, Prisma, PrismaClient } from "@/generated/prisma/
 import type { CalendarClient } from "../google/calendar";
 import { normalizePhone } from "../phone";
 import {
+  backToBackSlotStarts,
   BookingError,
   bookConsultation,
   cancelConsultation,
@@ -116,6 +117,8 @@ export async function botSlots(deps: BotDeps, query: z.infer<typeof slotQuerySch
       : new Date(Math.min(from.getTime() + 14 * DAY, maxTo.getTime()));
   if (to <= from) return { from, to, slots: [] };
   const pooled = await getAvailableSlots(deps, { from, to });
+  // Right before/after an appointment of the person who would get it: offer these first
+  const backToBack = await backToBackSlotStarts(deps, pooled);
   return {
     from,
     to,
@@ -124,6 +127,7 @@ export async function botSlots(deps: BotDeps, query: z.infer<typeof slotQuerySch
       // Shortest consultation that starts here (durations differ per tattooer)
       end: new Date(Math.min(...s.tattooers.map((t) => t.end.getTime()))),
       available: s.tattooers.length,
+      backToBack: backToBack.has(s.start.getTime()),
     })),
   };
 }

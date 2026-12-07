@@ -401,11 +401,20 @@ export async function runBotTurn(
           const to =
             q.bis && isLocalDate(q.bis) ? startOfLocalDay(addDays(q.bis, 1), tz) : undefined;
           const { slots } = await botSlots(deps, { from, to });
-          const picked = spreadSlots(
-            slots.map((s) => s.start),
-            tz,
-            12,
-          );
+          // Times right before/after an existing appointment come first (compact days),
+          // the rest spread over the days as before
+          const adjacent = slots.filter((s) => s.backToBack).map((s) => s.start);
+          const first = spreadSlots(adjacent, tz, 6);
+          const taken = new Set(first.map((d) => d.getTime()));
+          const picked = [
+            ...first,
+            ...spreadSlots(
+              slots.filter((s) => !taken.has(s.start.getTime())).map((s) => s.start),
+              tz,
+              12 - first.length,
+            ),
+          ].sort((a, b) => a.getTime() - b.getTime());
+          const backToBack = new Set(adjacent.map((d) => d.getTime()));
           offered = new Set([...offered, ...picked.map((d) => d.toISOString())]);
           if (!picked.length)
             return { content: "Keine freien Beratungstermine in diesem Zeitraum." };
@@ -419,7 +428,7 @@ export async function runBotTurn(
             content: picked
               .map(
                 (d) =>
-                  `id ${d.toISOString()} = ${dayWord(d, now, tz)}${slotLabel(d, tz)} (Beratung ${minutes.get(d.getTime()) ?? "?"} Min.)`,
+                  `id ${d.toISOString()} = ${dayWord(d, now, tz)}${slotLabel(d, tz)} (Beratung ${minutes.get(d.getTime()) ?? "?"} Min.)${backToBack.has(d.getTime()) ? " ★ bevorzugt" : ""}`,
               )
               .join("\n"),
           };
@@ -617,7 +626,10 @@ export async function runBotTurn(
     (answer?.uebergabe ? answer.uebergabe_grund || "Übergabe durch den Bot" : null);
   const text = (
     handover && !answer?.nachricht.trim() ? HANDOVER_TEXT : (answer?.nachricht ?? HANDOVER_TEXT)
-  ).trim();
+  )
+    // The slot marker from freie_termine is for the bot only
+    .replace(/[ \t]*★[ \t]*(bevorzugt)?/g, "")
+    .trim();
 
   let sendError: string | null = null;
   if (text) {

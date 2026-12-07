@@ -73,9 +73,12 @@ frühestens 2 Stunden ab jetzt. Welcher Tätowierer den Termin bekommt, entschei
 
 ```json
 { "data": { "from": "…", "to": "…", "slots": [
-  { "start": "2026-11-09T09:00:00.000Z", "end": "2026-11-09T09:30:00.000Z", "available": 2 }
+  { "start": "2026-11-09T09:00:00.000Z", "end": "2026-11-09T09:30:00.000Z", "available": 2, "backToBack": true }
 ] } }
 ```
+
+`backToBack: true`: Die Person, die den Termin nach der fairen Verteilung bekäme, hat direkt davor oder
+danach schon einen Termin. Diese Zeiten bitte bevorzugt anbieten (kompakte Tage ohne Lücken).
 
 ### `GET /leads?phone=+4915112345678`
 

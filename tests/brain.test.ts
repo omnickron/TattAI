@@ -176,6 +176,42 @@ beforeEach(async () => {
 afterAll(() => prisma.$disconnect());
 
 describe("bot turn", () => {
+  it("offers times right after an existing appointment first, without the marker", async () => {
+    // Alex (Mon 10:00–12:00) already has 10:00–10:30 on the next Monday
+    const alex = await prisma.tattooerProfile.findFirstOrThrow();
+    const other = await prisma.lead.create({
+      data: { source: "MANUAL", name: "Vorher", status: "CONSULTATION_BOOKED" },
+    });
+    const nextMonday = zonedTimeToUtc("2026-11-09", 10 * 60);
+    await prisma.consultation.create({
+      data: {
+        leadId: other.id,
+        tattooerId: alex.id,
+        startsAt: nextMonday,
+        endsAt: new Date(nextMonday.getTime() + 30 * 60_000),
+      },
+    });
+    let toolText = "";
+    const brain = new ScriptedBrain([
+      () => reply([tool("freie_termine", { von: "2026-11-09", bis: "2026-11-09" })]),
+      (p) => {
+        toolText = lastToolResults(p);
+        return reply([
+          answer(
+            "Ich hätte diese Zeiten frei:\nMo., 09.11. – 10:30 Uhr ★ bevorzugt\nWas passt dir?",
+          ),
+        ]);
+      },
+    ]);
+    await runBotTurn({ ...base, brain }, leadId);
+    const lines = toolText.split("\n");
+    expect(lines.find((l) => l.includes("10:30"))).toContain("★ bevorzugt");
+    expect(lines.filter((l) => l.includes("★")).length).toBe(1);
+    expect(wa.texts[0]).toBe(
+      "Ich hätte diese Zeiten frei:\nMo., 09.11. – 10:30 Uhr\nWas passt dir?",
+    );
+  });
+
   it("offers real slots, books one and confirms it", async () => {
     const brain = new ScriptedBrain([
       () => reply([tool("freie_termine", { von: null, bis: null })]),

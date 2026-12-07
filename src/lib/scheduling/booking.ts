@@ -2,6 +2,7 @@
  * Booking service: available slots across tattooers, fair assignment and
  * double-booking-safe booking (DB first, then calendar, rollback on failure).
  */
+import { backToBackStarts } from "./compact";
 import { notifyAppointment } from "./notify";
 import type { PushSender } from "../push";
 import type { ConsultationMode, PrismaClient } from "@/generated/prisma/client";
@@ -1306,4 +1307,56 @@ export async function createWalkInProject(
     return c;
   });
   return project.id;
+}
+
+/**
+ * Of the given free times, those at which the fairly chosen tattooer would get an appointment
+ * right before or after an existing one (see compact.ts). Used to offer such times first.
+ */
+export async function backToBackSlotStarts(
+  deps: SchedulingDeps,
+  slots: PooledSlot[],
+): Promise<Set<number>> {
+  if (!slots.length) return new Set();
+  const { prisma } = deps;
+  const ids = [...new Set(slots.flatMap((s) => s.tattooers.map((t) => t.tattooerId)))];
+  const from = new Date(slots[0].start.getTime() - DAY);
+  const to = new Date(slots[slots.length - 1].start.getTime() + DAY);
+  const [members, consultations, sessions, profiles] = await Promise.all([
+    loadFairnessMembers(prisma, nowOf(deps)).then((r) => r.members),
+    prisma.consultation.findMany({
+      where: {
+        tattooerId: { in: ids },
+        status: { not: "CANCELLED" },
+        walkIn: false,
+        startsAt: { lt: to },
+        endsAt: { gt: from },
+      },
+      select: { tattooerId: true, startsAt: true, endsAt: true },
+    }),
+    prisma.tattooBooking.findMany({
+      where: {
+        cancelled: false,
+        consultation: { tattooerId: { in: ids } },
+        startsAt: { not: null, lt: to },
+        endsAt: { gt: from },
+      },
+      select: { startsAt: true, endsAt: true, consultation: { select: { tattooerId: true } } },
+    }),
+    prisma.tattooerProfile.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, bufferMinutes: true },
+    }),
+  ]);
+  const booked = new Map<string, Interval[]>();
+  const add = (id: string, start: Date, end: Date) =>
+    booked.set(id, [...(booked.get(id) ?? []), { start, end }]);
+  for (const c of consultations) add(c.tattooerId, c.startsAt, c.endsAt);
+  for (const s of sessions) add(s.consultation.tattooerId, s.startsAt!, s.endsAt!);
+  return backToBackStarts({
+    slots,
+    members,
+    booked,
+    bufferMinutes: new Map(profiles.map((p) => [p.id, p.bufferMinutes])),
+  });
 }
