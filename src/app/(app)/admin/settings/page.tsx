@@ -33,6 +33,13 @@ export default async function SettingsPage() {
   ]);
   const mockMode = setting("META_GRAPH_MOCK") === "true";
   const consultation = await loadConsultationOptions(prisma);
+  const phoneSkipDayReminder =
+    (
+      await prisma.appSettings.findUnique({
+        where: { id: 1 },
+        select: { phoneSkipDayReminder: true },
+      })
+    )?.phoneSkipDayReminder ?? false;
 
   return (
     <>
@@ -171,6 +178,20 @@ export default async function SettingsPage() {
                 defaultChecked={consultation.modes.includes("PHONE")}
               />
               Telefonisch (für Kunden, die nicht anreisen können)
+            </label>
+            <label className="flex items-start gap-2 pl-6 text-sm">
+              <input
+                type="checkbox"
+                name="phoneSkipDayReminder"
+                defaultChecked={phoneSkipDayReminder}
+                className="mt-1"
+              />
+              <span>
+                Bei Telefonberatungen keine Erinnerung 24 Stunden vorher
+                <span className="block text-xs text-ink-soft">
+                  Spätere Erinnerungen (z. B. 2 Stunden vorher) gehen weiterhin raus.
+                </span>
+              </span>
             </label>
             <label className="flex items-center gap-2 border-t border-line pt-3 text-sm">
               <input type="checkbox" name="free" defaultChecked={consultation.free} />

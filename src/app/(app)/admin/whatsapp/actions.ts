@@ -204,8 +204,44 @@ export async function addReminderRule(
   if (await prisma.reminderRule.findUnique({ where: { hoursBefore } })) {
     return { ok: false, message: "Für diesen Abstand gibt es schon eine Erinnerung." };
   }
-  await prisma.reminderRule.create({ data: { hoursBefore, templateId } });
+  const phone = await phoneTemplateFrom(formData);
+  if (!phone.ok) return phone.state;
+  await prisma.reminderRule.create({
+    data: { hoursBefore, templateId, phoneTemplateId: phone.id },
+  });
   return ok("Erinnerung hinzugefügt.");
+}
+
+/** Optional own text for phone consultations ("" = same template as on site). */
+async function phoneTemplateFrom(
+  formData: FormData,
+): Promise<{ ok: true; id: string | null } | { ok: false; state: ActionState }> {
+  const id = String(formData.get("phoneTemplateId") ?? "");
+  if (!id) return { ok: true, id: null };
+  const t = await prisma.whatsAppTemplate.findFirst({ where: { id, purpose: "REMINDER" } });
+  if (!t)
+    return {
+      ok: false,
+      state: { ok: false, message: "Bitte ein Erinnerungs-Template für Telefonberatungen wählen." },
+    };
+  return { ok: true, id: t.id };
+}
+
+/** Changes the text for phone consultations of an existing reminder. */
+export async function updateReminderPhoneTemplate(
+  id: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdmin();
+  const phone = await phoneTemplateFrom(formData);
+  if (!phone.ok) return phone.state;
+  await prisma.reminderRule.update({ where: { id }, data: { phoneTemplateId: phone.id } });
+  return ok(
+    phone.id
+      ? "Gespeichert. Telefonberatungen bekommen ab jetzt diese Erinnerung."
+      : "Gespeichert. Telefonberatungen bekommen dieselbe Erinnerung wie vor Ort.",
+  );
 }
 
 export async function deleteReminderRule(id: string): Promise<ActionState> {

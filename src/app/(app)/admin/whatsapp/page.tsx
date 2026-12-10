@@ -39,6 +39,7 @@ import {
   deleteIntroStep,
   toggleIntroStepSendTime,
   deleteReminderRule,
+  updateReminderPhoneTemplate,
   pauseSendingAction,
   resumeSending,
   setBotGloballyEnabled,
@@ -87,7 +88,7 @@ export default async function WhatsAppPage() {
     prisma.introStep.findMany({ orderBy: { position: "asc" }, include: { template: true } }),
     prisma.reminderRule.findMany({
       orderBy: { hoursBefore: "desc" },
-      include: { template: true },
+      include: { template: true, phoneTemplate: true },
     }),
     prisma.outboundMessage.groupBy({
       by: ["kind"],
@@ -501,14 +502,41 @@ export default async function WhatsAppPage() {
           ) : (
             <ul className="mb-3 divide-y divide-line text-sm">
               {reminders.map((r) => (
-                <li key={r.id} className="flex items-center justify-between gap-2 py-2">
-                  <span>
-                    {r.hoursBefore} Std. vorher ·{" "}
-                    <span className="text-ink-soft">{r.template.name}</span>
-                  </span>
-                  <ActionForm action={deleteReminderRule.bind(null, r.id)}>
-                    <Button type="submit" variant="ghost" className="px-2 py-1 text-xs">
-                      Entfernen
+                <li key={r.id} className="space-y-2 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>
+                      {r.hoursBefore} Std. vorher ·{" "}
+                      <span className="text-ink-soft">
+                        {r.phoneTemplate
+                          ? `Vor Ort: ${r.template.name} · Telefon: ${r.phoneTemplate.name}`
+                          : r.template.name}
+                      </span>
+                    </span>
+                    <ActionForm action={deleteReminderRule.bind(null, r.id)}>
+                      <Button type="submit" variant="ghost" className="px-2 py-1 text-xs">
+                        Entfernen
+                      </Button>
+                    </ActionForm>
+                  </div>
+                  <ActionForm
+                    action={updateReminderPhoneTemplate.bind(null, r.id)}
+                    className="flex flex-wrap items-end gap-2 space-y-0"
+                  >
+                    <Select
+                      name="phoneTemplateId"
+                      defaultValue={r.phoneTemplateId ?? ""}
+                      aria-label={`Erinnerung ${r.hoursBefore} Std. vorher bei Telefonberatung`}
+                      className="w-auto min-w-0 flex-1 text-xs"
+                    >
+                      <option value="">Telefonberatung: gleiche Nachricht</option>
+                      {byPurpose("REMINDER").map((t) => (
+                        <option key={t.id} value={t.id}>
+                          Telefonberatung: {t.name}
+                        </option>
+                      ))}
+                    </Select>
+                    <Button type="submit" variant="secondary" className="px-2 py-1 text-xs">
+                      Speichern
                     </Button>
                   </ActionForm>
                 </li>
@@ -517,7 +545,8 @@ export default async function WhatsAppPage() {
           )}
           <p className="mb-3 text-xs text-ink-soft">
             Erinnerungen gehen pünktlich raus (auch außerhalb der Sendezeiten), halten aber den
-            Abstand ein.
+            Abstand ein. Für Telefonberatungen könnt ihr je Erinnerung eine eigene Vorlage wählen
+            (z. B. ohne Adresse, mit „Wir rufen dich an“).
           </p>
           <ActionForm
             action={addReminderRule}
@@ -535,6 +564,18 @@ export default async function WhatsAppPage() {
                 ))}
               </Select>
             </Field>
+            <div className="col-span-2">
+              <Field label="Bei Telefonberatung" htmlFor="reminder-phone-template">
+                <Select id="reminder-phone-template" name="phoneTemplateId" defaultValue="">
+                  <option value="">Gleiche Nachricht wie vor Ort</option>
+                  {byPurpose("REMINDER").map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
             <div className="col-span-2">
               <Button type="submit" variant="secondary">
                 Erinnerung hinzufügen

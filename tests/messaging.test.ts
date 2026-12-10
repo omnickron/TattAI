@@ -735,6 +735,68 @@ describe("reminders", () => {
     await prisma.consultation.update({ where: { id: c.id }, data: { status: "CANCELLED" } });
     expect(await dispatchMessages(deps)).toMatchObject({ sent: 0, cancelled: 1 });
   });
+
+  it("skips the day-before reminder of phone consultations when switched on", async () => {
+    await prisma.appSettings.upsert({
+      where: { id: 1 },
+      update: { phoneSkipDayReminder: true },
+      create: { id: 1, phoneSkipDayReminder: true },
+    });
+    const { consultation: c } = await consultation(at("2026-11-10", "21:00"), at(MON, "08:00"));
+    await prisma.consultation.update({ where: { id: c.id }, data: { mode: "PHONE" } });
+    clock = at(MON, "21:00");
+    expect((await planMessages(deps)).planned).toBe(0);
+    clock = at("2026-11-10", "19:00");
+    expect((await planMessages(deps)).planned).toBe(1);
+    expect((await dispatchMessages(deps)).sent).toBe(1);
+  });
+
+  it("drops a planned day-before reminder when the setting is switched on later", async () => {
+    const { consultation: c } = await consultation(at("2026-11-10", "21:00"), at(MON, "08:00"));
+    await prisma.consultation.update({ where: { id: c.id }, data: { mode: "PHONE" } });
+    clock = at(MON, "21:00");
+    expect((await planMessages(deps)).planned).toBe(1);
+    await prisma.appSettings.upsert({
+      where: { id: 1 },
+      update: { phoneSkipDayReminder: true },
+      create: { id: 1, phoneSkipDayReminder: true },
+    });
+    expect(await dispatchMessages(deps)).toMatchObject({ sent: 0, cancelled: 1 });
+  });
+
+  it("sends phone consultations their own reminder text when one is set", async () => {
+    const phoneText = await template(
+      "REMINDER",
+      "erinnerung_telefon",
+      "Hallo {{Vorname}}, wir rufen dich am {{Datum}} um {{Uhrzeit}} an.",
+    );
+    await prisma.reminderRule.updateMany({ data: { phoneTemplateId: phoneText } });
+    const phone = await consultation(at("2026-11-10", "21:00"), at(MON, "08:00"));
+    await prisma.consultation.update({
+      where: { id: phone.consultation.id },
+      data: { mode: "PHONE" },
+    });
+    await consultation(at("2026-11-10", "21:00"), at(MON, "08:00")); // on site
+    clock = at(MON, "21:00");
+    expect((await planMessages(deps)).planned).toBe(2);
+    const planned = await prisma.outboundMessage.findMany({
+      where: { kind: "REMINDER" },
+      select: { leadId: true, templateId: true },
+    });
+    expect(planned.find((p) => p.leadId === phone.lead.id)?.templateId).toBe(phoneText);
+    expect(planned.find((p) => p.leadId !== phone.lead.id)?.templateId).toBe(templates.reminder);
+  });
+
+  it("keeps the day-before reminder for on-site consultations", async () => {
+    await prisma.appSettings.upsert({
+      where: { id: 1 },
+      update: { phoneSkipDayReminder: true },
+      create: { id: 1, phoneSkipDayReminder: true },
+    });
+    await consultation(at("2026-11-10", "21:00"), at(MON, "08:00"));
+    clock = at(MON, "21:00");
+    expect((await planMessages(deps)).planned).toBe(1);
+  });
 });
 
 describe("WhatsApp webhook", () => {

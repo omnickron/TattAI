@@ -148,6 +148,7 @@ export async function updateConsultationSettings(
     consultationOnSite: formData.get("onSite") === "on",
     consultationPhone: formData.get("phone") === "on",
     consultationFree: formData.get("free") === "on",
+    phoneSkipDayReminder: formData.get("phoneSkipDayReminder") === "on",
   };
   if (!data.consultationOnSite && !data.consultationPhone)
     return { ok: false, message: "Mindestens eine Beratungsform muss angeboten werden." };

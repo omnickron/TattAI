@@ -461,6 +461,8 @@ model AppSettings {
   consultationOnSite    Boolean  @default(true)
   consultationPhone     Boolean  @default(true)
   consultationFree      Boolean  @default(true)
+  // Phone consultations: no WhatsApp reminder 24 hours (or more) before
+  phoneSkipDayReminder  Boolean  @default(false)
   // Push when a contact handled by hand writes a new message
   pushManualMessages    Boolean  @default(true)
   updatedAt             DateTime @updatedAt
@@ -545,7 +547,8 @@ model WhatsAppTemplate {
 
   followUpSteps    FollowUpStep[]
   introSteps       IntroStep[]
-  reminderRules    ReminderRule[]
+  reminderRules    ReminderRule[]          @relation("ReminderTemplate")
+  phoneReminders   ReminderRule[]          @relation("ReminderPhoneTemplate")
   afterRules       AfterConsultationRule[]
   outboundMessages OutboundMessage[]
 
@@ -628,11 +631,14 @@ model FollowUpStep {
 }
 
 model ReminderRule {
-  id          String           @id @default(cuid())
-  hoursBefore Int              @unique
-  templateId  String
-  template    WhatsAppTemplate @relation(fields: [templateId], references: [id])
-  createdAt   DateTime         @default(now())
+  id              String            @id @default(cuid())
+  hoursBefore     Int               @unique
+  templateId      String
+  template        WhatsAppTemplate  @relation("ReminderTemplate", fields: [templateId], references: [id])
+  // Optional other text for phone consultations (otherwise templateId for all)
+  phoneTemplateId String?
+  phoneTemplate   WhatsAppTemplate? @relation("ReminderPhoneTemplate", fields: [phoneTemplateId], references: [id])
+  createdAt       DateTime          @default(now())
 }
 
 enum OutboundKind {
