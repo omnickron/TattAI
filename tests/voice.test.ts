@@ -89,7 +89,7 @@ async function lead(overrides: Record<string, unknown> = {}) {
   });
 }
 
-const inbound = (id: string, text: string) => ({
+const inbound = (id: string, text: string, at = NOW) => ({
   object: "whatsapp_business_account",
   entry: [
     {
@@ -101,7 +101,7 @@ const inbound = (id: string, text: string) => ({
               {
                 id,
                 from: "4915112345678",
-                timestamp: String(Math.floor(NOW.getTime() / 1000)),
+                timestamp: String(Math.floor(at.getTime() / 1000)),
                 type: "text",
                 text: { body: text },
               },
@@ -285,6 +285,64 @@ describe("voice memos", () => {
       where: { leadId: l.id, direction: "OUTBOUND", voiceMemoId: { not: null } },
     });
     expect(chat.map((c) => c.voiceMemoId)).toEqual([m.id]);
+  });
+
+  it("waits for a reply after the last opening message (not a reaction to the first)", async () => {
+    await memoAfterFirstReply();
+    const t = await prisma.whatsAppTemplate.create({
+      data: { purpose: "FIRST_CONTACT", name: "zweitkontakt", bodyText: "Hey" },
+    });
+    await prisma.introStep.create({ data: { position: 1, templateId: t.id } });
+    const l = await lead();
+    const first = await prisma.outboundMessage.create({
+      data: {
+        leadId: l.id,
+        kind: "FIRST_CONTACT",
+        dedupeKey: `fc:${l.id}`,
+        notBefore: NOW,
+        status: "SENT",
+        sentAt: new Date(NOW.getTime() - 120 * 60_000),
+      },
+    });
+    await prisma.message.create({
+      data: {
+        leadId: l.id,
+        direction: "OUTBOUND",
+        templateName: "erstkontakt",
+        status: "read",
+        outboundId: first.id,
+        sentAt: new Date(NOW.getTime() - 120 * 60_000),
+      },
+    });
+    // Reaction to the first contact while the second opening message is still to come
+    await processWhatsAppWebhook(prisma, inbound("wamid.r1", "👍"), NOW);
+    expect(await prisma.voiceMemoSend.count()).toBe(0);
+
+    // The second opening message announces the memo; the 👍 to it triggers it
+    const intro = await prisma.outboundMessage.create({
+      data: {
+        leadId: l.id,
+        kind: "INTRO_MESSAGE",
+        step: 1,
+        dedupeKey: `intro:${l.id}`,
+        notBefore: NOW,
+        status: "SENT",
+        sentAt: new Date(NOW.getTime() + 60_000),
+      },
+    });
+    await prisma.message.create({
+      data: {
+        leadId: l.id,
+        direction: "OUTBOUND",
+        templateName: "zweitkontakt",
+        status: "read",
+        outboundId: intro.id,
+        sentAt: new Date(NOW.getTime() + 60_000),
+      },
+    });
+    const later = new Date(NOW.getTime() + 2 * 60_000);
+    await processWhatsAppWebhook(prisma, inbound("wamid.r2", "👍", later), later);
+    expect(await prisma.voiceMemoSend.count()).toBe(1);
   });
 
   it("shows the bot what was said in a sent voice memo", async () => {

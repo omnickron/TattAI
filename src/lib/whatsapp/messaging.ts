@@ -275,6 +275,7 @@ export async function planMessages(deps: MessagingDeps) {
 
   // 3. Reminders before consultations
   const rules = await prisma.reminderRule.findMany();
+  const skipPhoneDay = await phoneSkipsDayReminder(prisma);
   if (rules.length) {
     const maxHours = Math.max(...rules.map((r) => r.hoursBefore));
     const consultations = await prisma.consultation.findMany({
@@ -283,10 +284,11 @@ export async function planMessages(deps: MessagingDeps) {
         startsAt: { gt: now, lte: new Date(now.getTime() + maxHours * HOUR) },
         lead: eligibleLead,
       },
-      select: { id: true, leadId: true, startsAt: true, createdAt: true },
+      select: { id: true, leadId: true, startsAt: true, createdAt: true, mode: true },
     });
     const data = consultations.flatMap((c) =>
       rules.flatMap((r) => {
+        if (skipsReminder(c.mode, r.hoursBefore, skipPhoneDay)) return [];
         const sendAt = new Date(c.startsAt.getTime() - r.hoursBefore * HOUR);
         // Not yet due, or booked after the reminder time (e.g. booked 1 h before the appointment)
         if (sendAt > now || c.createdAt > sendAt) return [];
@@ -480,10 +482,27 @@ export async function templateValues(
 }
 
 /** Re-checks right before sending whether the message is still wanted. */
+/** Reminders this far ahead count as "24 hours before" (the day-before reminder). */
+export const DAY_REMINDER_HOURS = 24;
+
+/** Phone consultations can do without the day-before reminder (Einstellungen). */
+export function skipsReminder(mode: string, hoursBefore: number, skipPhoneDay: boolean) {
+  return skipPhoneDay && mode === "PHONE" && hoursBefore >= DAY_REMINDER_HOURS;
+}
+
+async function phoneSkipsDayReminder(prisma: PrismaClient) {
+  const row = await prisma.appSettings.findUnique({
+    where: { id: 1 },
+    select: { phoneSkipDayReminder: true },
+  });
+  return row?.phoneSkipDayReminder ?? false;
+}
+
 async function stillApplicable(
   prisma: PrismaClient,
   o: {
     kind: OutboundKind;
+    step?: number | null;
     leadId: string;
     consultationId: string | null;
     dedupeKey: string;
@@ -519,6 +538,14 @@ async function stillApplicable(
     return Boolean(c && rule && matchesAfterCondition(rule.condition, c));
   }
   const c = await prisma.consultation.findUnique({ where: { id: o.consultationId } });
+  // Setting switched on after the reminder was planned
+  if (
+    c &&
+    o.kind === "REMINDER" &&
+    o.step != null &&
+    skipsReminder(c.mode, o.step, await phoneSkipsDayReminder(prisma))
+  )
+    return false;
   return Boolean(
     c &&
     c.status === "SCHEDULED" &&

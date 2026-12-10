@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { botActiveFor, enqueueBotEvent, isBotGloballyEnabled } from "../bot/state";
 import { classifyError } from "./client";
-import { cancelQueued, isOptOut, pauseSending } from "./messaging";
+import { cancelQueued, isOptOut, pauseSending, waitingForIntroMessages } from "./messaging";
 
 export const WHATSAPP_PROVIDER = "whatsapp";
 
@@ -166,13 +166,15 @@ async function handleInbound(prisma: PrismaClient, m: WaMessage, now: Date, push
   // Handled by hand: show the message once in the app and push it to the team
   await notifyManualMessage(prisma, lead, body, now, push);
 
-  // First reply of this customer to the opening messages: the configured voice memo follows
-  // (worker, before the bot). Not after a reply to a follow-up, a "Wieder anschreiben"
-  // template or a message from the team – the memo belongs to the opening sequence.
+  // First reply after the LAST opening message: the configured voice memo follows (worker,
+  // before the bot; once per contact). A reply while further opening messages are still to
+  // come (e.g. a reaction to the first contact) does not count – the later opening message
+  // announces the memo. Not after a reply to a follow-up, a "Wieder anschreiben" template or
+  // a message from the team – the memo belongs to the opening sequence.
   if (
     !optOut &&
-    !lead.lastInboundAt &&
     !lead.whatsappOptOut &&
+    !(await waitingForIntroMessages(prisma, lead.id, now)) &&
     (await repliesToOpeningMessage(prisma, lead.id, messageId))
   )
     await queueFirstReplyVoiceMemo(prisma, lead.id);

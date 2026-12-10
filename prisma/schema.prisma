@@ -461,6 +461,8 @@ model AppSettings {
   consultationOnSite    Boolean  @default(true)
   consultationPhone     Boolean  @default(true)
   consultationFree      Boolean  @default(true)
+  // Phone consultations: no WhatsApp reminder 24 hours (or more) before
+  phoneSkipDayReminder  Boolean  @default(false)
   // Push when a contact handled by hand writes a new message
   pushManualMessages    Boolean  @default(true)
   updatedAt             DateTime @updatedAt
