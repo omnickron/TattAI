@@ -299,7 +299,8 @@ export async function planMessages(deps: MessagingDeps) {
             kind: "REMINDER" as const,
             step: r.hoursBefore,
             dedupeKey: `reminder:${c.id}:${r.hoursBefore}:${c.startsAt.getTime()}`,
-            templateId: r.templateId,
+            // Phone consultations can get their own text (Erinnerungen vor dem Termin)
+            templateId: (c.mode === "PHONE" && r.phoneTemplateId) || r.templateId,
             notBefore: sendAt,
           },
         ];

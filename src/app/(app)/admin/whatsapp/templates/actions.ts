@@ -111,6 +111,7 @@ export async function deleteTemplate(id: string): Promise<ActionState> {
           followUpSteps: true,
           introSteps: true,
           reminderRules: true,
+          phoneReminders: true,
           afterRules: true,
           outboundMessages: true,
         },
@@ -123,7 +124,7 @@ export async function deleteTemplate(id: string): Promise<ActionState> {
     settings?.firstContactTemplateId === id && "Erstkontakt",
     t._count.introSteps && "weitere Erstnachrichten",
     t._count.followUpSteps && "Nachfassen",
-    t._count.reminderRules && "Erinnerungen",
+    (t._count.reminderRules || t._count.phoneReminders) && "Erinnerungen",
     t._count.afterRules && "Nachrichten nach dem Termin",
   ].filter(Boolean);
   if (usedBy.length)
