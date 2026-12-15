@@ -789,6 +789,10 @@ describe("bot asks once more after 8 quiet hours", () => {
     ]);
     expect(await processBotNudges({ ...base, brain })).toMatchObject({ nudged: 1 });
     expect(String(brain.calls[0].messages[0].content)).toContain(NUDGE_INSTRUCTION);
+    // The nudge only asks: no times to offer or book
+    const tools = (brain.calls[0].tools as Array<{ name: string }>).map((t) => t.name);
+    expect(tools).not.toContain("freie_termine");
+    expect(tools).not.toContain("termin_buchen");
     expect(wa.texts).toEqual(["Magst du noch erzählen, wie groß es werden soll?"]);
     // Not again for the same silence
     const later = new Date(NOW.getTime() + 9 * 3600_000);
