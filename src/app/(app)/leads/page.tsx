@@ -189,14 +189,9 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                     )}
                   </span>
                   <span className="col-span-2 truncate text-sm text-ink-soft md:col-span-1">
-                    {lead.source === "MANUAL"
-                      ? "Manuell"
-                      : [
-                          lead.metaCampaignName,
-                          lead.metaPlatform && PLATFORM_LABELS[lead.metaPlatform],
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") || "–"}
+                    {[lead.campaign.name, lead.metaPlatform && PLATFORM_LABELS[lead.metaPlatform]]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                   <span className="hidden md:block">
                     <LeadStatusBadge status={lead.status} />

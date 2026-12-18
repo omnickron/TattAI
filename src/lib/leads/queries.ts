@@ -1,3 +1,4 @@
+import { DIRECT_CAMPAIGN_ID, listCampaigns } from "@/lib/campaigns/campaigns";
 import "server-only";
 import type { LeadStatus, Prisma } from "@/generated/prisma/client";
 import { leadScope, type CurrentUser } from "@/lib/auth/session";
@@ -66,7 +67,7 @@ export async function listLeads(user: CurrentUser, filters: LeadFilters) {
     AND: [
       scope,
       filters.status ? { status: filters.status } : {},
-      filters.campaign ? { metaCampaignId: filters.campaign } : {},
+      filters.campaign ? { campaignId: filters.campaign } : {},
       filters.q ? searchWhere(filters.q) : {},
       filters.view === "customers" ? customersWhere(user) : {},
       filters.manual ? { botEnabled: false } : {},
@@ -92,6 +93,7 @@ export async function listLeads(user: CurrentUser, filters: LeadFilters) {
         botEnabled: true,
         manualUnreadAt: true,
         metaCampaignName: true,
+        campaign: { select: { name: true, kind: true } },
         metaPlatform: true,
         source: true,
         createdAt: true,
@@ -99,12 +101,7 @@ export async function listLeads(user: CurrentUser, filters: LeadFilters) {
     }),
     prisma.lead.count({ where }),
     prisma.lead.groupBy({ by: ["status"], where: scope, _count: { _all: true } }),
-    prisma.lead.groupBy({
-      by: ["metaCampaignId", "metaCampaignName"],
-      where: { AND: [scope, { metaCampaignId: { not: null } }] },
-      _count: { _all: true },
-      orderBy: { metaCampaignName: "asc" },
-    }),
+    prisma.lead.groupBy({ by: ["campaignId"], where: scope, _count: { _all: true } }),
     prisma.lead.count({ where: { AND: [scope, { botEnabled: false }] } }),
   ]);
 
@@ -116,11 +113,13 @@ export async function listLeads(user: CurrentUser, filters: LeadFilters) {
     statusCounts: Object.fromEntries(statusCounts.map((s) => [s.status, s._count._all])) as Partial<
       Record<LeadStatus, number>
     >,
-    campaigns: campaigns.map((c) => ({
-      id: c.metaCampaignId!,
-      name: c.metaCampaignName ?? c.metaCampaignId!,
-      count: c._count._all,
-    })),
+    campaigns: (await listCampaigns(prisma, { includeArchived: true }))
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        count: campaigns.find((x) => x.campaignId === c.id)?._count._all ?? 0,
+      }))
+      .filter((c) => c.count > 0 || c.id === DIRECT_CAMPAIGN_ID),
   };
 }
 
@@ -128,6 +127,7 @@ export async function getLeadForUser(user: CurrentUser, id: string) {
   return prisma.lead.findFirst({
     where: { AND: [leadScope(user), { id }] },
     include: {
+      campaign: { select: { id: true, name: true, kind: true } },
       notes: { orderBy: { createdAt: "desc" }, include: { author: { select: { name: true } } } },
       consultations: {
         orderBy: { startsAt: "desc" },

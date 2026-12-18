@@ -13,7 +13,15 @@ import { getLeadForUser } from "@/lib/leads/queries";
 import { reconnectTemplates } from "@/lib/whatsapp/reconnect";
 import { renderTemplate } from "@/lib/whatsapp/template-text";
 import { ActionButton } from "../../admin/billing/buttons";
-import { addLeadNote, deleteLead, pinLeadAction, unpinLeadAction, updateLead } from "./actions";
+import {
+  addLeadNote,
+  changeLeadCampaignAction,
+  deleteLead,
+  pinLeadAction,
+  unpinLeadAction,
+  updateLead,
+} from "./actions";
+import { listCampaigns } from "@/lib/campaigns/campaigns";
 import { ChatSection } from "./chat";
 import { TattooAppointments } from "./tattoo-appointments";
 import { TattooIdea } from "./tattoo-idea";
@@ -40,6 +48,7 @@ export default async function LeadPage({ params, searchParams }: PageProps<"/lea
   if (lead.manualUnreadAt)
     await prisma.lead.update({ where: { id: lead.id }, data: { manualUnreadAt: null } });
   const isAdmin = user.role === "ADMIN";
+  const campaignOptions = isAdmin ? await listCampaigns(prisma, { includeArchived: true }) : [];
   const studioName =
     (await prisma.appSettings.findUnique({ where: { id: 1 }, select: { studioName: true } }))
       ?.studioName || "unser Studio";
@@ -197,7 +206,38 @@ export default async function LeadPage({ params, searchParams }: PageProps<"/lea
                   {PLATFORM_LABELS[lead.metaPlatform] ?? lead.metaPlatform}
                 </Row>
               )}
-              <Row label="Kampagne">{lead.metaCampaignName ?? lead.metaCampaignId ?? "–"}</Row>
+              <Row label="Kampagne">
+                {isAdmin && lead.campaign.kind === "META" ? (
+                  <Link href={`/campaigns/${lead.campaign.id}`} className="underline">
+                    {lead.campaign.name}
+                  </Link>
+                ) : (
+                  lead.campaign.name
+                )}
+              </Row>
+              {lead.metaCampaignName && <Row label="Meta-Kampagne">{lead.metaCampaignName}</Row>}
+              {isAdmin && (
+                <ActionForm
+                  action={changeLeadCampaignAction.bind(null, lead.id)}
+                  className="mt-2 flex items-end gap-2 space-y-0"
+                >
+                  <Select
+                    name="campaignId"
+                    defaultValue={lead.campaign.id}
+                    aria-label="Kampagne ändern"
+                    className="min-w-0 flex-1"
+                  >
+                    {campaignOptions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                  <Button type="submit" variant="secondary">
+                    Ändern
+                  </Button>
+                </ActionForm>
+              )}
               <Row label="Anzeigengruppe">{lead.metaAdsetName ?? lead.metaAdsetId ?? "–"}</Row>
               <Row label="Anzeige">{lead.metaAdName ?? lead.metaAdId ?? "–"}</Row>
               {lead.metaLeadId && (

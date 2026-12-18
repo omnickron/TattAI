@@ -13,7 +13,14 @@ export async function resetDatabase(prisma: ReturnType<typeof createTestPrisma>)
              "AppSettings", "FairnessShare", "FairnessConfig", "AvailabilityRule",
              "AvailabilityException", "TattooerProfile", "User", "OutboundMessage", "FollowUpStep",
              "ReminderRule", "WhatsAppTemplate", "MessagingSettings", "LeadAttachment", "BotDelivery", "ContentItem", "Invoice", "BotKnowledge", "BillingSettings", "BotTurn", "BotSettings", "PushSubscription", "BotEvalRun", "IntegrationSetting", "IntegrationSettingLog",
-             "CalendarEventDeletion", "AfterConsultationRule", "VoiceMemo", "VoiceMemoSend"
+             "CalendarEventDeletion", "AfterConsultationRule", "VoiceMemo", "VoiceMemoSend",
+             "Campaign", "CampaignForm"
              RESTART IDENTITY CASCADE
+  `);
+  // System campaign "Ohne Kampagne" (default of Lead.campaignId) and the fallback campaign
+  await prisma.$executeRawUnsafe(`
+    INSERT INTO "Campaign" ("id", "name", "kind", "isFallback", "updatedAt")
+    VALUES ('direct', 'Ohne Kampagne', 'DIRECT', false, now()),
+           ('gewinnspiel', 'Gewinnspiel', 'META', true, now())
   `);
 }

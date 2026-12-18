@@ -445,3 +445,18 @@ export async function sendReconnectAction(
     message: "Gesendet. Sobald der Kunde antwortet, kannst du hier wieder frei schreiben.",
   };
 }
+
+/** Admin: moves the contact's inquiry to another campaign (e.g. a wrongly assigned form). */
+export async function changeLeadCampaignAction(
+  leadId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdmin();
+  const campaignId = String(formData.get("campaignId") ?? "");
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } });
+  if (!campaign) return { ok: false, message: "Bitte eine Kampagne wählen." };
+  await prisma.lead.update({ where: { id: leadId }, data: { campaignId } });
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true, message: `Zur Kampagne „${campaign.name}“ verschoben.` };
+}

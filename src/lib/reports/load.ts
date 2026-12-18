@@ -23,18 +23,15 @@ export async function loadReport(
         gte: startOfLocalDay(from, timeZone),
         lt: startOfLocalDay(addDays(to, 1), timeZone),
       },
-      ...(campaign
-        ? campaign === "none"
-          ? { metaCampaignId: null }
-          : { metaCampaignId: campaign }
-        : {}),
+      // NEEDL campaign ("direct" = Ohne Kampagne)
+      ...(campaign ? { campaignId: campaign } : {}),
     },
     select: {
       id: true,
       createdAt: true,
       source: true,
-      metaCampaignId: true,
-      metaCampaignName: true,
+      campaignId: true,
+      campaign: { select: { name: true } },
       consultations: {
         select: {
           tattooerId: true,
@@ -63,8 +60,8 @@ export async function loadReport(
     id: l.id,
     createdAt: l.createdAt,
     source: l.source,
-    campaignId: l.metaCampaignId,
-    campaignName: l.metaCampaignName,
+    campaignId: l.campaignId,
+    campaignName: l.campaign.name,
     consultations: l.consultations.map(({ tattooBookings, ...c }) => ({
       ...c,
       sessions: tattooBookings,

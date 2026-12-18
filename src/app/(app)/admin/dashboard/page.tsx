@@ -18,6 +18,8 @@ import { APP_TIMEZONE, formatDate } from "@/lib/format";
 import { formatEuro } from "@/lib/outcomes/money";
 import { loadConsultationStats } from "@/lib/reports/consultations";
 import { loadReport } from "@/lib/reports/load";
+import { periodPresets as presets } from "@/lib/reports/presets";
+import { StatTile as Tile } from "@/components/stat-tile";
 import { ConsultationAnalysis } from "./consultation-analysis";
 import { rate, type Metrics } from "@/lib/reports/report";
 import { addDays, isLocalDate, localDateOf, startOfLocalDay } from "@/lib/time";
@@ -28,47 +30,6 @@ const pct = (v: number | null) =>
   v === null
     ? "–"
     : new Intl.NumberFormat("de-DE", { style: "percent", maximumFractionDigits: 0 }).format(v);
-
-function presets(today: string) {
-  const [y, m] = today.split("-").map(Number);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const monthStart = `${y}-${pad(m)}-01`;
-  const prevMonth = m === 1 ? `${y - 1}-12-01` : `${y}-${pad(m - 1)}-01`;
-  const quarterStart = `${y}-${pad(Math.floor((m - 1) / 3) * 3 + 1)}-01`;
-  return [
-    { label: "7 Tage", from: addDays(today, -6), to: today },
-    { label: "30 Tage", from: addDays(today, -29), to: today },
-    { label: "Dieser Monat", from: monthStart, to: today },
-    { label: "Letzter Monat", from: prevMonth, to: addDays(monthStart, -1) },
-    { label: "Quartal", from: quarterStart, to: today },
-    { label: "Dieses Jahr", from: `${y}-01-01`, to: today },
-  ];
-}
-
-function Tile({
-  label,
-  value,
-  sub,
-  tone,
-}: {
-  label: string;
-  value: ReactNode;
-  sub?: ReactNode;
-  tone?: "warn";
-}) {
-  return (
-    <div
-      className={cn(
-        "rounded-xl border border-line bg-surface p-4",
-        tone === "warn" && "border-amber-300 dark:border-amber-800",
-      )}
-    >
-      <p className="text-xs text-ink-soft">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-ink-soft">{sub}</p>}
-    </div>
-  );
-}
 
 function MetricsTable({
   rows,
@@ -158,10 +119,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin/
   const [report, consultationStats, campaigns, tattooers] = await Promise.all([
     loadReport(prisma, { from, to, campaign, tattooerId, now, timeZone: APP_TIMEZONE }),
     loadConsultationStats(prisma, { from, to, campaign, tattooerId, now, timeZone: APP_TIMEZONE }),
-    prisma.lead.groupBy({
-      by: ["metaCampaignId", "metaCampaignName"],
-      where: { metaCampaignId: { not: null } },
-      orderBy: { metaCampaignName: "asc" },
+    prisma.campaign.findMany({
+      orderBy: [{ kind: "asc" }, { createdAt: "desc" }],
+      select: { id: true, name: true, kind: true },
     }),
     prisma.tattooerProfile.findMany({
       select: { id: true, user: { select: { name: true, active: true } } },
@@ -214,11 +174,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin/
         >
           <option value="">Alle Kampagnen</option>
           {campaigns.map((c) => (
-            <option key={c.metaCampaignId} value={c.metaCampaignId!}>
-              {c.metaCampaignName ?? c.metaCampaignId}
+            <option key={c.id} value={c.id}>
+              {c.name}
             </option>
           ))}
-          <option value="none">Ohne Kampagne</option>
         </Select>
         <Select
           name="tattooer"

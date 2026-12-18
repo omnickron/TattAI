@@ -145,9 +145,55 @@ enum LeadStatus {
   OPTED_OUT // gestoppt: customer opted out of WhatsApp (STOP) before a consultation
 }
 
+enum CampaignKind {
+  META // fed by Meta lead forms
+  DIRECT // "Ohne Kampagne": contacts created by hand (system row, id "direct")
+}
+
+enum CampaignStatus {
+  ACTIVE
+  PAUSED // new leads are stored, but get no automatic messages
+  ARCHIVED // finished; kept for the report
+}
+
+/// A marketing campaign (decision of 18.12.2026). Leads come in through the Meta lead forms
+/// assigned to it; the opening messages, bot notes and fairness live on the campaign.
+model Campaign {
+  id          String         @id @default(cuid())
+  name        String
+  kind        CampaignKind   @default(META)
+  status      CampaignStatus @default(ACTIVE)
+  description String?
+  // Leads from Meta forms that no campaign claims yet land here (exactly one campaign)
+  isFallback  Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  forms CampaignForm[]
+  leads Lead[]
+}
+
+/// Meta lead form -> campaign. Unknown forms are added to the fallback campaign automatically.
+model CampaignForm {
+  metaFormId   String   @id
+  campaignId   String
+  campaign     Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  // Name of the form at Meta (if known) or a label the admin gave it
+  label        String?
+  // Added automatically because a lead came in through an unassigned form
+  autoAssigned Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@index([campaignId])
+}
+
 model Lead {
   id     String     @id @default(cuid())
   source LeadSource
+
+  // Campaign of this inquiry ("direct" = Ohne Kampagne)
+  campaignId String   @default("direct")
+  campaign   Campaign @relation(fields: [campaignId], references: [id])
 
   // Meta Lead Ads metadata
   metaLeadId       String?   @unique
@@ -239,6 +285,7 @@ model Lead {
 
   @@index([status])
   @@index([createdAt])
+  @@index([campaignId])
   @@index([metaCampaignId])
   @@index([phoneE164])
 }

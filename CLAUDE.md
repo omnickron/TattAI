@@ -94,6 +94,15 @@ Die Zusammenfassung erscheint am Lead in der App UND im Beschreibungsfeld des Ka
 - Auswertung für den Admin: Leads, gebuchte Beratungen, stattgefundene Beratungen, Tattoo-Abschlüsse, Umsatz, je Zeitraum, Kampagne und Tätowierer.
 - Später: Werbekosten aus Meta importieren (Kosten pro Lead, ROI) und Abschlüsse an Meta zurückmelden (Conversions API).
 
+### 8. Kampagnen, Kundenkarte, Nachrichten, Bestellliste (Umbau, Entscheidungen vom 18.12.2026)
+- Erst lokal auf dem Arbeitszweig bauen und testen; nichts nach `main` oder auf den Server, bis der Studio-Inhaber es freigibt.
+- **Menü:** Hauptmenü links (Übersicht, Kalender, Beratungen, Chats, Kontakte, Anrufliste, Kampagnen, Nachrichten, Bestellliste, Auswertung, Team, Content, Einstellungen, Betreiber). Kampagnen sind ein Unterpunkt mit eigener Seite je Kampagne.
+- **Kampagnen:** Mehrere Kampagnen laufen gleichzeitig über eine WhatsApp-Nummer. Ein Lead gehört über sein Meta-Lead-Formular zu genau einer Kampagne. Pro Kampagne: Erstnachrichten, Sprachnachricht nach Antwort, Nachfassen, Erinnerungen vor und Nachrichten nach der Beratung, Bot-Zusatzwissen, Fairness-Anteile (es zählen nur Termine dieser Kampagne), Auswertung. Neue Kampagne als Kopie einer bestehenden anlegen. Studio-weit nur die Studio-Informationen.
+- Alle bisherigen Daten gehören zur Kampagne „Gewinnspiel“. Manuell angelegte Kontakte gehören zu „Ohne Kampagne“; dort gibt es keine Fairness.
+- **Kontakt und Anfrage:** Eine Person ist ein Kontakt; jede Formular-Anfrage ist eine Anfrage in ihrer Kampagne. Kundenkarte: Interesse an weiteren Tattoos, Stil (von Hand, mit Vorschlag aus der Tattoo-Idee), alle Termine, Umsatz gesamt, Lieblings-Tätowierer, Gruppen, Herkunft, Fotos, Instagram.
+- **Nachrichten (außerhalb der Kampagnen):** Gruppen (von Hand und automatisch über Filter), Broadcasts nur an Kunden (die Einwilligung holt das Studio vor Ort ein), Automationen wie „30 Tage nach dem Tattoo: wie ist es abgeheilt?“.
+- **Bestellliste:** Häufige Artikel zum Antippen und freie Einträge; alle dürfen anlegen, jeder löscht nur die eigenen, nur der Admin hakt ab. Später: Benachrichtigung an den Inhaber, automatische Bestellungen.
+
 ## Lead-Status (Vorschlag)
 `neu` → `kontaktiert` → `im_chat` → `termin_gebucht` → `beratung_erfolgt` → `tattoo_gebucht` | `kein_tattoo` | `no_show` | `abgesagt` | `keine_antwort` | `ungueltig`
 
