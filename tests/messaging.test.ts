@@ -76,6 +76,7 @@ async function lead(overrides: Record<string, unknown> = {}) {
   return prisma.lead.create({
     data: {
       source: "META_LEAD_AD",
+      campaignId: "gewinnspiel",
       name: "Lena Müller",
       phoneE164: `+49151${Math.floor(10000000 + Math.random() * 89999999)}`,
       phoneValid: true,
@@ -119,10 +120,13 @@ beforeEach(async () => {
       minGapSeconds: 60,
       maxGapSeconds: 60,
       noResponseAfterHours: 48,
-      firstContactTemplateId: templates.first,
       // Most tests cover sending at send times; immediate first contact has its own tests
       firstContactImmediate: false,
     },
+  });
+  await prisma.campaign.update({
+    where: { id: "gewinnspiel" },
+    data: { firstContactTemplateId: templates.first },
   });
 });
 
@@ -137,6 +141,39 @@ describe("first contact", () => {
     await lead({ status: "IN_CHAT" });
     expect((await planMessages(deps)).planned).toBe(1);
     expect((await planMessages(deps)).planned).toBe(0); // idempotent
+  });
+
+  it("uses the first contact of the lead's campaign and skips paused campaigns", async () => {
+    const other = await template("FIRST_CONTACT", "winter_erst", "Hey {{Vorname}}, Winter!");
+    const winter = await prisma.campaign.create({
+      data: { name: "Winter", firstContactTemplateId: other },
+    });
+    const a = await lead();
+    const b = await lead({ campaignId: winter.id });
+    await lead({ campaignId: "direct" }); // manual contacts get no first contact
+    expect((await planMessages(deps)).planned).toBe(2);
+    const planned = await prisma.outboundMessage.findMany({
+      select: { leadId: true, templateId: true },
+    });
+    expect(planned).toEqual(
+      expect.arrayContaining([
+        { leadId: a.id, templateId: templates.first },
+        { leadId: b.id, templateId: other },
+      ]),
+    );
+
+    // Paused after planning: the queued first contact is dropped when it is due
+    await prisma.campaign.update({ where: { id: winter.id }, data: { status: "PAUSED" } });
+    await lead({ campaignId: winter.id });
+    expect((await planMessages(deps)).planned).toBe(0);
+    clock = at(MON, "10:00");
+    await dispatchMessages(deps);
+    clock = at(MON, "10:05"); // after the gap between two messages
+    await dispatchMessages(deps);
+    expect(wa.sent.map((m) => m.to)).toEqual([a.phoneE164]);
+    expect(await prisma.outboundMessage.findFirst({ where: { leadId: b.id } })).toMatchObject({
+      status: "CANCELLED",
+    });
   });
 
   it("waits for the next send time, then sends and marks the lead contacted", async () => {
@@ -351,10 +388,15 @@ describe("immediate first contact and further opening messages", () => {
       data: { firstContactImmediate: true, maxPerDay: 50 },
     });
     await prisma.introStep.create({
-      data: { position: 2, templateId: second, minDelayMinutes: 60 },
+      data: { campaignId: "gewinnspiel", position: 2, templateId: second, minDelayMinutes: 60 },
     });
     await prisma.followUpStep.create({
-      data: { position: 1, delayHours: 24, templateId: templates.follow },
+      data: {
+        campaignId: "gewinnspiel",
+        position: 1,
+        delayHours: 24,
+        templateId: templates.follow,
+      },
     });
     return second;
   }
@@ -387,7 +429,9 @@ describe("immediate first contact and further opening messages", () => {
   it("sends any number of opening messages one after the other before the bot", async () => {
     await setup();
     const third = await template("FOLLOW_UP", "dritte", "Kleiner Tipp: Fotos helfen uns sehr!");
-    await prisma.introStep.create({ data: { position: 3, templateId: third, minDelayMinutes: 0 } });
+    await prisma.introStep.create({
+      data: { campaignId: "gewinnspiel", position: 3, templateId: third, minDelayMinutes: 0 },
+    });
     clock = at(MON, "09:00");
     const l = await lead();
     await planMessages(deps);
@@ -560,8 +604,8 @@ describe("follow-ups", () => {
   beforeEach(async () => {
     await prisma.followUpStep.createMany({
       data: [
-        { position: 1, delayHours: 24, templateId: templates.follow },
-        { position: 2, delayHours: 48, templateId: templates.follow },
+        { campaignId: "gewinnspiel", position: 1, delayHours: 24, templateId: templates.follow },
+        { campaignId: "gewinnspiel", position: 2, delayHours: 48, templateId: templates.follow },
       ],
     });
   });
@@ -674,8 +718,8 @@ describe("reminders", () => {
   beforeEach(async () => {
     await prisma.reminderRule.createMany({
       data: [
-        { hoursBefore: 24, templateId: templates.reminder },
-        { hoursBefore: 2, templateId: templates.reminder },
+        { campaignId: "gewinnspiel", hoursBefore: 24, templateId: templates.reminder },
+        { campaignId: "gewinnspiel", hoursBefore: 2, templateId: templates.reminder },
       ],
     });
   });
@@ -1010,7 +1054,12 @@ describe("after the consultation", () => {
 
   it("sends at the next send time once the outcome matches, with tattoo date variables", async () => {
     await prisma.afterConsultationRule.create({
-      data: { hoursAfter: 2, condition: "TATTOO_BOOKED", templateId: afterTemplate },
+      data: {
+        campaignId: "gewinnspiel",
+        hoursAfter: 2,
+        condition: "TATTOO_BOOKED",
+        templateId: afterTemplate,
+      },
     });
     const { consultation } = await heldConsultation(true);
     await prisma.tattooBooking.create({
@@ -1046,7 +1095,12 @@ describe("after the consultation", () => {
       "Hi {{Vorname}}, so pflegst du dein Tattoo …",
     );
     await prisma.afterConsultationRule.create({
-      data: { hoursAfter: 3, condition: "SESSION_ATTENDED", templateId: care },
+      data: {
+        campaignId: "gewinnspiel",
+        hoursAfter: 3,
+        condition: "SESSION_ATTENDED",
+        templateId: care,
+      },
     });
     const { consultation } = await heldConsultation(true, at("2026-11-02", "09:30"));
     const attended = await prisma.tattooBooking.create({
@@ -1091,7 +1145,12 @@ describe("after the consultation", () => {
 
   it("drops the message if the outcome was corrected and skips long-overdue ones", async () => {
     await prisma.afterConsultationRule.create({
-      data: { hoursAfter: 0, condition: "UNDECIDED", templateId: afterTemplate },
+      data: {
+        campaignId: "gewinnspiel",
+        hoursAfter: 0,
+        condition: "UNDECIDED",
+        templateId: afterTemplate,
+      },
     });
     const { consultation } = await heldConsultation(null);
     await heldConsultation(null, at("2026-10-30", "09:30")); // > 7 days ago

@@ -3,14 +3,28 @@ import { cn } from "@/components/ui";
 
 export const CAMPAIGN_TABS = [
   { key: "uebersicht", label: "Übersicht" },
+  { key: "nachrichten", label: "Nachrichten" },
+  { key: "bot", label: "Bot" },
+  { key: "fairness", label: "Fairness" },
   { key: "einstellungen", label: "Einstellungen & Formulare" },
 ] as const;
 export type CampaignTab = (typeof CAMPAIGN_TABS)[number]["key"];
 
-export function CampaignTabs({ id, active }: { id: string; active: CampaignTab }) {
+/** "Ohne Kampagne" has no opening messages, bot notes or forms. */
+export const DIRECT_TABS: readonly CampaignTab[] = ["uebersicht", "nachrichten", "fairness"];
+
+export function CampaignTabs({
+  id,
+  active,
+  tabs = CAMPAIGN_TABS.map((t) => t.key),
+}: {
+  id: string;
+  active: CampaignTab;
+  tabs?: readonly CampaignTab[];
+}) {
   return (
     <nav className="mb-5 flex gap-1 overflow-x-auto border-b border-line" aria-label="Kampagne">
-      {CAMPAIGN_TABS.map((t) => (
+      {CAMPAIGN_TABS.filter((t) => tabs.includes(t.key)).map((t) => (
         <Link
           key={t.key}
           href={t.key === "uebersicht" ? `/campaigns/${id}` : `/campaigns/${id}?tab=${t.key}`}

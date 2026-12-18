@@ -10,9 +10,10 @@ import {
   Field,
   Input,
   PageHeader,
+  Select,
 } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
-import { CAMPAIGN_STATUS_LABELS } from "@/lib/campaigns/campaigns";
+import { CAMPAIGN_STATUS_LABELS, DIRECT_CAMPAIGN_ID } from "@/lib/campaigns/campaigns";
 import { prisma } from "@/lib/db";
 import { APP_TIMEZONE, formatDate } from "@/lib/format";
 import { formatEuro } from "@/lib/outcomes/money";
@@ -88,6 +89,14 @@ export default async function CampaignsPage() {
         </ul>
       )}
 
+      <p className="mb-6 text-sm text-ink-soft">
+        Von Hand angelegte Kontakte gehören zu{" "}
+        <Link href={`/campaigns/${DIRECT_CAMPAIGN_ID}`} className="underline">
+          „Ohne Kampagne“
+        </Link>{" "}
+        – dort stellt ihr ihre Erinnerungen und Nachrichten nach dem Termin ein.
+      </p>
+
       <Card className="max-w-xl">
         <CardTitle>Neue Kampagne</CardTitle>
         <ActionForm action={createCampaignAction} className="space-y-3">
@@ -101,6 +110,22 @@ export default async function CampaignsPage() {
               placeholder="Angebot, Zielgruppe …"
             />
           </Field>
+          {campaigns.length > 0 && (
+            <Field
+              label="Einstellungen übernehmen von"
+              htmlFor="campaign-copy"
+              hint="Kopiert Nachrichten, Sprachnachricht, Bot-Zusatzwissen und Fairness – keine Formulare und keine Leads."
+            >
+              <Select id="campaign-copy" name="copyFrom" defaultValue="">
+                <option value="">Leer anfangen</option>
+                {campaigns.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           <Button type="submit">Kampagne anlegen</Button>
         </ActionForm>
       </Card>

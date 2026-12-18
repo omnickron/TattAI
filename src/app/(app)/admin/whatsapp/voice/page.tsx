@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { ActionForm } from "@/components/action-form";
-import { Badge, Button, Card, CardTitle, PageHeader, Select, Textarea } from "@/components/ui";
+import Link from "next/link";
+import { Badge, Button, Card, CardTitle, PageHeader, Textarea } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
-import { loadMessagingSettings } from "@/lib/whatsapp/messaging";
 import { ActionButton } from "../../billing/buttons";
 import { WhatsAppTabs } from "../tabs";
-import { deleteVoiceMemo, setFirstReplyVoiceMemo, updateVoiceMemoTranscript } from "./actions";
+import { deleteVoiceMemo, updateVoiceMemoTranscript } from "./actions";
 import { VoiceMemoUploader } from "./uploader";
 
 export const metadata: Metadata = { title: "Sprachnachrichten" };
@@ -15,12 +15,14 @@ export const metadata: Metadata = { title: "Sprachnachrichten" };
 const duration = (s: number | null) =>
   s === null ? null : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} Min.`;
 
-/** Voice memos: upload, play, choose the one sent after a customer's first reply. */
+/** Voice memos: upload and play. Which one goes out after the first reply is set per campaign. */
 export default async function VoiceMemosPage() {
   await requireAdmin();
-  const [memos, settings, sent] = await Promise.all([
-    prisma.voiceMemo.findMany({ orderBy: { createdAt: "desc" } }),
-    loadMessagingSettings(prisma),
+  const [memos, sent] = await Promise.all([
+    prisma.voiceMemo.findMany({
+      orderBy: { createdAt: "desc" },
+      include: { firstReplyFor: { select: { id: true, name: true } } },
+    }),
     prisma.message.groupBy({
       by: ["voiceMemoId"],
       // Only sends that reached WhatsApp (failed deliveries do not count)
@@ -40,25 +42,10 @@ export default async function VoiceMemosPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardTitle>Automatisch nach der ersten Antwort</CardTitle>
-          <p className="mb-3 text-sm text-ink-soft">
-            Antwortet ein Kunde zum ersten Mal, geht diese Sprachnachricht innerhalb von etwa 30
-            Sekunden raus – vor der Antwort des Bots. Jeder Kunde bekommt sie nur einmal.
+          <p className="text-sm text-ink-soft">
+            Antwortet ein Kunde zum ersten Mal, kann eine Sprachnachricht automatisch rausgehen –
+            vor der Antwort des Bots. Welche, stellt ihr pro Kampagne ein (Kampagne → Nachrichten).
           </p>
-          <ActionForm action={setFirstReplyVoiceMemo}>
-            <Select
-              name="voiceMemoId"
-              defaultValue={settings.firstReplyVoiceMemoId ?? ""}
-              aria-label="Sprachnachricht nach der ersten Antwort"
-            >
-              <option value="">Keine (aus)</option>
-              {memos.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </Select>
-            <Button type="submit">Speichern</Button>
-          </ActionForm>
         </Card>
 
         <Card>
@@ -81,9 +68,11 @@ export default async function VoiceMemosPage() {
                   <span className="min-w-40 flex-1">
                     <span className="block font-medium">
                       {m.name}{" "}
-                      {settings.firstReplyVoiceMemoId === m.id && (
-                        <Badge tone="green">nach erster Antwort</Badge>
-                      )}
+                      {m.firstReplyFor.map((c) => (
+                        <Link key={c.id} href={`/campaigns/${c.id}?tab=nachrichten`}>
+                          <Badge tone="green">nach erster Antwort · {c.name}</Badge>
+                        </Link>
+                      ))}
                     </span>
                     <span className="block text-xs text-ink-soft">
                       {[

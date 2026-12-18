@@ -259,6 +259,7 @@ async function loadChat(deps: BrainDeps, leadId: string, now: Date) {
         include: { voiceMemo: { select: { name: true, transcript: true } } },
       },
       attachments: { where: { status: "STORED" }, select: { id: true } },
+      campaign: { select: { id: true, name: true, botNotes: true } },
     },
   });
 }
@@ -389,7 +390,7 @@ export async function runBotTurn(
   const system = [
     {
       type: "text" as const,
-      text: buildSystemPrompt(knowledge, consultation),
+      text: buildSystemPrompt(knowledge, consultation, chat.campaign),
       cache_control: { type: "ephemeral" as const },
     },
   ];
@@ -405,7 +406,7 @@ export async function runBotTurn(
           const from = q.von && isLocalDate(q.von) ? startOfLocalDay(q.von, tz) : undefined;
           const to =
             q.bis && isLocalDate(q.bis) ? startOfLocalDay(addDays(q.bis, 1), tz) : undefined;
-          const { slots } = await botSlots(deps, { from, to });
+          const { slots } = await botSlots(deps, { from, to }, chat.campaignId);
           // Times right before/after an existing appointment come first (compact days),
           // the rest spread over the days as before
           const adjacent = slots.filter((s) => s.backToBack).map((s) => s.start);

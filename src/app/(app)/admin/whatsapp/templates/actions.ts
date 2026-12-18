@@ -113,15 +113,15 @@ export async function deleteTemplate(id: string): Promise<ActionState> {
           reminderRules: true,
           phoneReminders: true,
           afterRules: true,
+          firstContactFor: true,
           outboundMessages: true,
         },
       },
     },
   });
   if (!t) return { ok: false, message: "Template nicht gefunden." };
-  const settings = await prisma.messagingSettings.findUnique({ where: { id: 1 } });
   const usedBy = [
-    settings?.firstContactTemplateId === id && "Erstkontakt",
+    t._count.firstContactFor && "Erstkontakt",
     t._count.introSteps && "weitere Erstnachrichten",
     t._count.followUpSteps && "Nachfassen",
     (t._count.reminderRules || t._count.phoneReminders) && "Erinnerungen",
@@ -130,7 +130,7 @@ export async function deleteTemplate(id: string): Promise<ActionState> {
   if (usedBy.length)
     return {
       ok: false,
-      message: `Wird noch verwendet (${usedBy.join(", ")}) – dort zuerst entfernen bzw. ein anderes Template wählen.`,
+      message: `Wird in einer Kampagne noch verwendet (${usedBy.join(", ")}) – dort zuerst entfernen bzw. ein anderes Template wählen.`,
     };
   // Templates are also removed at Meta (all versions); the chat history keeps the sent texts
   if (t.submissionCount) {

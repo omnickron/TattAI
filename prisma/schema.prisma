@@ -82,7 +82,7 @@ model TattooerProfile {
   availabilityRules      AvailabilityRule[]
   availabilityExceptions AvailabilityException[]
   consultations          Consultation[]
-  fairnessShare          FairnessShare?
+  fairnessShares         FairnessShare[]
 }
 
 // Recurring weekly availability, in local time (Europe/Berlin).
@@ -166,11 +166,28 @@ model Campaign {
   description String?
   // Leads from Meta forms that no campaign claims yet land here (exactly one campaign)
   isFallback  Boolean        @default(false)
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
 
-  forms CampaignForm[]
-  leads Lead[]
+  // Opening messages (Erstnachrichten): first contact template, further steps in IntroStep
+  firstContactTemplateId String?
+  firstContactTemplate   WhatsAppTemplate? @relation("CampaignFirstContact", fields: [firstContactTemplateId], references: [id], onDelete: SetNull)
+  // Voice memo sent automatically when a customer replies for the first time (null = off)
+  firstReplyVoiceMemoId  String?
+  firstReplyVoiceMemo    VoiceMemo?        @relation(fields: [firstReplyVoiceMemoId], references: [id], onDelete: SetNull)
+  // Extra knowledge for the bot in chats of this campaign (on top of the studio knowledge)
+  botNotes               String?
+  // Fairness: evaluation window; only consultations of this campaign count
+  fairnessWindowDays     Int               @default(28)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  forms                  CampaignForm[]
+  leads                  Lead[]
+  introSteps             IntroStep[]
+  followUpSteps          FollowUpStep[]
+  reminderRules          ReminderRule[]
+  afterConsultationRules AfterConsultationRule[]
+  fairnessShares         FairnessShare[]
 }
 
 /// Meta lead form -> campaign. Unknown forms are added to the fallback campaign automatically.
@@ -469,18 +486,17 @@ model TattooBooking {
 // Fairness (phase 2)
 // ---------------------------------------------------------------------------
 
-model FairnessConfig {
-  id         Int      @id @default(1)
-  windowDays Int      @default(28)
-  updatedAt  DateTime @updatedAt
-}
-
+// Share of a tattooer in one campaign (missing row = weight 1)
 model FairnessShare {
-  tattooerId String          @id
+  campaignId String
+  campaign   Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  tattooerId String
   tattooer   TattooerProfile @relation(fields: [tattooerId], references: [id], onDelete: Cascade)
   // Raw weight; shares are normalised to 100 % across active tattooers on read.
   weight     Float           @default(1)
   updatedAt  DateTime        @updatedAt
+
+  @@id([campaignId, tattooerId])
 }
 
 // ---------------------------------------------------------------------------
@@ -597,6 +613,7 @@ model WhatsAppTemplate {
   reminderRules    ReminderRule[]          @relation("ReminderTemplate")
   phoneReminders   ReminderRule[]          @relation("ReminderPhoneTemplate")
   afterRules       AfterConsultationRule[]
+  firstContactFor  Campaign[]              @relation("CampaignFirstContact")
   outboundMessages OutboundMessage[]
 
   @@unique([name, language])
@@ -604,69 +621,71 @@ model WhatsAppTemplate {
 
 // Singleton (id = 1): sending schedule and anti-spam staggering.
 model MessagingSettings {
-  id                      Int        @id @default(1)
-  // Voice memo sent automatically when a customer replies for the first time (null = off)
-  firstReplyVoiceMemoId   String?
-  firstReplyVoiceMemo     VoiceMemo? @relation(fields: [firstReplyVoiceMemoId], references: [id], onDelete: SetNull)
+  id                      Int       @id @default(1)
   // Master switch; nothing is sent while false
-  sendingEnabled          Boolean    @default(false)
+  sendingEnabled          Boolean   @default(false)
   // Set automatically on quality drops / spam-related errors, or manually
   pausedAt                DateTime?
   pausedReason            String?
   // Fixed send times for first contact and follow-ups: [{ weekday: 1-7, time: "HH:MM" }]
-  sendTimes               Json       @default("[]")
+  sendTimes               Json      @default("[]")
   // A batch runs from a send time for at most this long
-  batchWindowMinutes      Int        @default(90)
-  maxPerBatch             Int        @default(15)
-  maxPerDay               Int        @default(40)
+  batchWindowMinutes      Int       @default(90)
+  maxPerBatch             Int       @default(15)
+  maxPerDay               Int       @default(40)
   // Random gap between two messages
-  minGapSeconds           Int        @default(60)
-  maxGapSeconds           Int        @default(180)
+  minGapSeconds           Int       @default(60)
+  maxGapSeconds           Int       @default(180)
   // Warm-up for a new number: start limit, increase per day until maxPerDay
-  warmupStartDate         DateTime?  @db.Date
-  warmupStartPerDay       Int        @default(10)
-  warmupIncreasePerDay    Int        @default(5)
+  warmupStartDate         DateTime? @db.Date
+  warmupStartPerDay       Int       @default(10)
+  warmupIncreasePerDay    Int       @default(5)
   // Lead becomes "keine Antwort" this long after the last follow-up without reply
-  noResponseAfterHours    Int        @default(48)
-  firstContactTemplateId  String?
+  noResponseAfterHours    Int       @default(48)
   // First contact right after the lead comes in (outside quiet hours) instead of at send times
-  firstContactImmediate   Boolean    @default(true)
+  firstContactImmediate   Boolean   @default(true)
   // Quiet hours: no immediate first contact in between (local "HH:MM", e.g. 21:00–08:00)
-  quietHoursEnabled       Boolean    @default(true)
-  quietHoursStart         String     @default("21:00")
-  quietHoursEnd           String     @default("08:00")
+  quietHoursEnabled       Boolean   @default(true)
+  quietHoursStart         String    @default("21:00")
+  quietHoursEnd           String    @default("08:00")
   // Runtime state of the dispatcher
   nextSendAllowedAt       DateTime?
   // Lease so only one worker process dispatches at a time
   workerLeaseUntil        DateTime?
   lastWorkerRunAt         DateTime?
   // Master switch for the chatbot in all chats
-  botGloballyEnabled      Boolean    @default(true)
+  botGloballyEnabled      Boolean   @default(true)
   // Night rest of the bot: messages in between are answered at the end (local "HH:MM")
-  botQuietEnabled         Boolean    @default(true)
-  botQuietStart           String     @default("22:00")
-  botQuietEnd             String     @default("08:00")
+  botQuietEnabled         Boolean   @default(true)
+  botQuietStart           String    @default("22:00")
+  botQuietEnd             String    @default("08:00")
   // Extra random wait before the bot answers (seconds, on top of the short pause for typing)
-  botReplyDelayMinSeconds Int        @default(30)
-  botReplyDelayMaxSeconds Int        @default(120)
-  updatedAt               DateTime   @updatedAt
+  botReplyDelayMinSeconds Int       @default(30)
+  botReplyDelayMaxSeconds Int       @default(120)
+  updatedAt               DateTime  @updatedAt
 }
 
 // Further opening messages after the first contact, in order (position 2, 3, …): each at least
 // minDelayMinutes after the previous one – at the next send time or right away.
 model IntroStep {
   id              String           @id @default(cuid())
-  position        Int              @unique
+  campaignId      String
+  campaign        Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  position        Int
   templateId      String
   template        WhatsAppTemplate @relation(fields: [templateId], references: [id])
   minDelayMinutes Int              @default(60)
   // true: at the next send time after the delay; false: right after the delay (quiet hours apply)
   atSendTime      Boolean          @default(true)
   createdAt       DateTime         @default(now())
+
+  @@unique([campaignId, position])
 }
 
 model FollowUpStep {
   id         String           @id @default(cuid())
+  campaignId String
+  campaign   Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   position   Int
   // Hours after the previous message (first contact or previous follow-up)
   delayHours Int
@@ -674,18 +693,22 @@ model FollowUpStep {
   template   WhatsAppTemplate @relation(fields: [templateId], references: [id])
   createdAt  DateTime         @default(now())
 
-  @@unique([position])
+  @@unique([campaignId, position])
 }
 
 model ReminderRule {
   id              String            @id @default(cuid())
-  hoursBefore     Int               @unique
+  campaignId      String
+  campaign        Campaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  hoursBefore     Int
   templateId      String
   template        WhatsAppTemplate  @relation("ReminderTemplate", fields: [templateId], references: [id])
   // Optional other text for phone consultations (otherwise templateId for all)
   phoneTemplateId String?
   phoneTemplate   WhatsAppTemplate? @relation("ReminderPhoneTemplate", fields: [phoneTemplateId], references: [id])
   createdAt       DateTime          @default(now())
+
+  @@unique([campaignId, hoursBefore])
 }
 
 enum OutboundKind {
@@ -712,6 +735,8 @@ enum AfterConsultationCondition {
 
 model AfterConsultationRule {
   id         String                     @id @default(cuid())
+  campaignId String
+  campaign   Campaign                   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   hoursAfter Int
   condition  AfterConsultationCondition
   templateId String
@@ -720,7 +745,7 @@ model AfterConsultationRule {
 
   outboundMessages OutboundMessage[]
 
-  @@unique([hoursAfter, condition])
+  @@unique([campaignId, hoursAfter, condition])
 }
 
 enum OutboundStatus {
@@ -1111,7 +1136,7 @@ model VoiceMemo {
 
   messages      Message[]
   sends         VoiceMemoSend[]
-  firstReplyFor MessagingSettings[]
+  firstReplyFor Campaign[]
 }
 
 // Automatic voice memo sends (e.g. after the first reply), processed by the worker

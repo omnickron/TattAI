@@ -25,7 +25,7 @@ import { saveKnowledgeSection, saveVoiceReplyMode } from "./actions";
 import { BotStatusLine } from "./status-line";
 import { QAEditor } from "./qa-editor";
 
-export const metadata: Metadata = { title: "Bot-Wissen" };
+export const metadata: Metadata = { title: "Studio-Wissen" };
 
 const LIST_TEXT = {
   faq: {
@@ -53,8 +53,8 @@ export default async function BotPage() {
   return (
     <>
       <PageHeader
-        title="Bot-Wissen"
-        description="Das Wissen, aus dem der WhatsApp-Bot antwortet. Er sagt nur, was hier steht – was fehlt, erfindet er nicht."
+        title="Studio-Wissen"
+        description="Das Wissen über euer Studio, aus dem der WhatsApp-Bot in allen Kampagnen antwortet. Er sagt nur, was hier steht – was fehlt, erfindet er nicht. Was nur für eine Werbung gilt, kommt in die Kampagne (Reiter „Bot“)."
       />
 
       <BotStatusLine />

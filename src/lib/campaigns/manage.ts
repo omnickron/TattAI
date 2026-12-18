@@ -35,12 +35,97 @@ export async function createCampaign(prisma: Db, input: { name: string; descript
   });
 }
 
+/**
+ * New campaign as a copy of an existing one: opening messages, voice memo, follow-ups,
+ * reminders, messages after the consultation, bot notes and fairness. Meta forms are not
+ * copied (a form belongs to exactly one campaign). The source must be a Meta campaign.
+ */
+export async function copyCampaign(
+  prisma: PrismaClient,
+  sourceId: string,
+  input: { name: string; description?: string },
+) {
+  const name = cleanName(input.name);
+  const src = await prisma.campaign.findUnique({
+    where: { id: sourceId },
+    include: {
+      introSteps: true,
+      followUpSteps: true,
+      reminderRules: true,
+      afterConsultationRules: true,
+      fairnessShares: true,
+    },
+  });
+  if (!src || src.kind !== "META") throw new CampaignError("Vorlage-Kampagne nicht gefunden.");
+  return prisma.$transaction(async (tx) => {
+    const c = await tx.campaign.create({
+      data: {
+        name,
+        description: input.description?.trim() || null,
+        firstContactTemplateId: src.firstContactTemplateId,
+        firstReplyVoiceMemoId: src.firstReplyVoiceMemoId,
+        botNotes: src.botNotes,
+        fairnessWindowDays: src.fairnessWindowDays,
+      },
+    });
+    const campaignId = c.id;
+    await tx.introStep.createMany({
+      data: src.introSteps.map((s) => ({
+        campaignId,
+        position: s.position,
+        templateId: s.templateId,
+        minDelayMinutes: s.minDelayMinutes,
+        atSendTime: s.atSendTime,
+      })),
+    });
+    await tx.followUpStep.createMany({
+      data: src.followUpSteps.map((s) => ({
+        campaignId,
+        position: s.position,
+        delayHours: s.delayHours,
+        templateId: s.templateId,
+      })),
+    });
+    await tx.reminderRule.createMany({
+      data: src.reminderRules.map((r) => ({
+        campaignId,
+        hoursBefore: r.hoursBefore,
+        templateId: r.templateId,
+        phoneTemplateId: r.phoneTemplateId,
+      })),
+    });
+    await tx.afterConsultationRule.createMany({
+      data: src.afterConsultationRules.map((r) => ({
+        campaignId,
+        hoursAfter: r.hoursAfter,
+        condition: r.condition,
+        templateId: r.templateId,
+      })),
+    });
+    await tx.fairnessShare.createMany({
+      data: src.fairnessShares.map((f) => ({
+        campaignId,
+        tattooerId: f.tattooerId,
+        weight: f.weight,
+      })),
+    });
+    return c;
+  });
+}
+
 async function metaCampaign(prisma: Db, id: string) {
   const c = await prisma.campaign.findUnique({ where: { id } });
   if (!c) throw new CampaignError("Kampagne nicht gefunden.");
   if (c.kind !== "META" || c.id === DIRECT_CAMPAIGN_ID)
     throw new CampaignError("„Ohne Kampagne“ lässt sich hier nicht ändern.");
   return c;
+}
+
+/** Extra knowledge for the bot in chats of this campaign. */
+export async function updateBotNotes(prisma: Db, id: string, notes: string) {
+  await metaCampaign(prisma, id);
+  const botNotes = notes.trim().slice(0, 6000) || null;
+  return prisma.campaign.update({ where: { id }, data: { botNotes } });
 }
 
 export async function updateCampaign(

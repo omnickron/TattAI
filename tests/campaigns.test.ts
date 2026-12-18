@@ -3,6 +3,7 @@ import { campaignForForm } from "@/lib/campaigns/campaigns";
 import {
   assignForm,
   CampaignError,
+  copyCampaign,
   createCampaign,
   setFallbackCampaign,
   updateCampaign,
@@ -59,5 +60,60 @@ describe("campaigns", () => {
   it("puts contacts without a form into the default campaign", async () => {
     const lead = await prisma.lead.create({ data: { source: "MANUAL", name: "Walk-in" } });
     expect(lead.campaignId).toBe("direct");
+  });
+
+  it("copies messages, voice memo, bot notes and fairness, but no forms", async () => {
+    const t = await prisma.whatsAppTemplate.create({
+      data: { purpose: "FIRST_CONTACT", name: "erst", bodyText: "Hey" },
+    });
+    const r = await prisma.whatsAppTemplate.create({
+      data: { purpose: "REMINDER", name: "erinnerung", bodyText: "Bis morgen" },
+    });
+    const memo = await prisma.voiceMemo.create({
+      data: { name: "Hallo", storagePath: "x.ogg", sizeBytes: 1 },
+    });
+    const user = await prisma.user.create({
+      data: {
+        name: "Alex",
+        email: "alex@example.com",
+        role: "TATTOOER",
+        tattooerProfile: { create: {} },
+      },
+      include: { tattooerProfile: true },
+    });
+    await prisma.campaign.update({
+      where: { id: "gewinnspiel" },
+      data: {
+        firstContactTemplateId: t.id,
+        firstReplyVoiceMemoId: memo.id,
+        botNotes: "15 % Gutschein",
+        fairnessWindowDays: 14,
+        introSteps: { create: { position: 2, templateId: t.id, minDelayMinutes: 30 } },
+        reminderRules: { create: { hoursBefore: 24, templateId: r.id } },
+        fairnessShares: { create: { tattooerId: user.tattooerProfile!.id, weight: 0 } },
+        forms: { create: { metaFormId: "555555" } },
+      },
+    });
+    const copy = await copyCampaign(prisma, "gewinnspiel", { name: "Winter" });
+    const full = await prisma.campaign.findUniqueOrThrow({
+      where: { id: copy.id },
+      include: { introSteps: true, reminderRules: true, fairnessShares: true, forms: true },
+    });
+    expect(full).toMatchObject({
+      name: "Winter",
+      status: "ACTIVE",
+      isFallback: false,
+      firstContactTemplateId: t.id,
+      firstReplyVoiceMemoId: memo.id,
+      botNotes: "15 % Gutschein",
+      fairnessWindowDays: 14,
+    });
+    expect(full.introSteps).toMatchObject([{ position: 2, minDelayMinutes: 30 }]);
+    expect(full.reminderRules).toMatchObject([{ hoursBefore: 24, templateId: r.id }]);
+    expect(full.fairnessShares).toMatchObject([{ weight: 0 }]);
+    expect(full.forms).toEqual([]);
+    await expect(copyCampaign(prisma, "direct", { name: "X" })).rejects.toBeInstanceOf(
+      CampaignError,
+    );
   });
 });

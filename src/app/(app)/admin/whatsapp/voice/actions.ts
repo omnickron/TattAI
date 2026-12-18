@@ -19,29 +19,6 @@ export async function deleteVoiceMemo(id: string): Promise<ActionState> {
   return { ok: true, message: "Sprachnachricht gelöscht." };
 }
 
-/** Voice memo sent automatically when a customer replies for the first time. */
-export async function setFirstReplyVoiceMemo(
-  _prev: ActionState,
-  formData: FormData,
-): Promise<ActionState> {
-  await requireAdmin();
-  const id = String(formData.get("voiceMemoId") ?? "");
-  if (id && !(await prisma.voiceMemo.findUnique({ where: { id } })))
-    return { ok: false, message: "Sprachnachricht nicht gefunden." };
-  await prisma.messagingSettings.upsert({
-    where: { id: 1 },
-    update: { firstReplyVoiceMemoId: id || null },
-    create: { id: 1, firstReplyVoiceMemoId: id || null },
-  });
-  revalidatePath(PATH);
-  return {
-    ok: true,
-    message: id
-      ? "Gespeichert: Diese Sprachnachricht geht ab jetzt nach der ersten Antwort eines Kunden raus."
-      : "Gespeichert: Nach der ersten Antwort wird keine Sprachnachricht mehr verschickt.",
-  };
-}
-
 /** What is said in the recording (read by the bot), also for memos already sent. */
 export async function updateVoiceMemoTranscript(
   id: string,

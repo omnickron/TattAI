@@ -77,9 +77,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         },
         { href: "/chats", label: "Chats", icon: "whatsapp", badge: manualUnread },
         { href: "/leads", label: "Kontakte", icon: "leads" },
-        ...(isAdmin
-          ? [{ href: "/admin/calls", label: "Anrufliste", icon: "phone" as const }]
-          : []),
+        ...(isAdmin ? [{ href: "/admin/calls", label: "Anrufliste", icon: "phone" as const }] : []),
         ...(user.tattooerProfile
           ? [{ href: "/availability", label: "Verfügbarkeit", icon: "availability" as const }]
           : []),
@@ -116,16 +114,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                 icon: "availability" as const,
               },
               { href: "/admin/billing", label: "Abrechnung", icon: "billing" as const },
-              { href: "/admin/settings", label: "Einstellungen", icon: "settings" as const },
-            ],
-          },
-          {
-            // Move into the campaigns in the next step (Ablauf, Bot, Fairness per campaign)
-            label: "Noch studio-weit",
-            items: [
+              { href: "/admin/bot", label: "Studio-Wissen", icon: "bot" as const },
               { href: "/admin/whatsapp", label: "WhatsApp", icon: "whatsapp" as const },
-              { href: "/admin/bot", label: "Bot-Wissen", icon: "bot" as const },
-              { href: "/admin/fairness", label: "Fairness", icon: "fairness" as const },
+              { href: "/admin/settings", label: "Einstellungen", icon: "settings" as const },
             ],
           },
         ]

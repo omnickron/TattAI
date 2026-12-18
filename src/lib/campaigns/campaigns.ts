@@ -60,7 +60,14 @@ export async function listCampaigns(
   const rows = await prisma.campaign.findMany({
     where: opts.includeArchived ? {} : { status: { not: "ARCHIVED" } },
     orderBy: { createdAt: "desc" },
-    select: { id: true, name: true, kind: true, status: true, isFallback: true },
+    select: {
+      id: true,
+      name: true,
+      kind: true,
+      status: true,
+      isFallback: true,
+      firstContactTemplateId: true,
+    },
   });
   return [...rows.filter((c) => c.kind === "META"), ...rows.filter((c) => c.kind !== "META")];
 }

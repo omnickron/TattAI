@@ -8,9 +8,11 @@ import { prisma } from "@/lib/db";
 import {
   assignForm,
   CampaignError,
+  copyCampaign,
   createCampaign,
   removeForm,
   setFallbackCampaign,
+  updateBotNotes,
   updateCampaign,
 } from "@/lib/campaigns/manage";
 
@@ -37,17 +39,34 @@ export async function createCampaignAction(
 ): Promise<ActionState> {
   await requireAdmin();
   let id: string;
+  const input = {
+    name: String(formData.get("name") ?? ""),
+    description: String(formData.get("description") ?? ""),
+  };
+  // Optional: copy messages, bot notes and fairness of an existing campaign
+  const copyFrom = String(formData.get("copyFrom") ?? "");
   try {
-    ({ id } = await createCampaign(prisma, {
-      name: String(formData.get("name") ?? ""),
-      description: String(formData.get("description") ?? ""),
-    }));
+    ({ id } = copyFrom
+      ? await copyCampaign(prisma, copyFrom, input)
+      : await createCampaign(prisma, input));
   } catch (err) {
     if (err instanceof CampaignError) return { ok: false, message: err.message };
     throw err;
   }
   revalidatePath("/campaigns", "layout");
   redirect(`/campaigns/${id}?tab=einstellungen`);
+}
+
+export async function updateCampaignBotNotes(
+  id: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdmin();
+  return run(async () => {
+    await updateBotNotes(prisma, id, String(formData.get("botNotes") ?? ""));
+    return done("Gespeichert. Der Bot nutzt das Zusatzwissen ab der nächsten Antwort.", id);
+  });
 }
 
 export async function updateCampaignAction(

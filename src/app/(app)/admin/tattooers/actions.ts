@@ -37,7 +37,7 @@ export async function createTattooer(_prev: ActionState, formData: FormData): Pr
       data: {
         ...parsed.data,
         role: "TATTOOER",
-        tattooerProfile: { create: { fairnessShare: { create: { weight: 1 } } } },
+        tattooerProfile: { create: {} },
       },
     });
   } catch (err) {
@@ -85,7 +85,6 @@ export async function updateTattooer(
                 upsert: {
                   create: {
                     calendarColor: rawColor || null,
-                    fairnessShare: { create: { weight: 1 } },
                   },
                   update: { calendarColor: rawColor || null },
                 },

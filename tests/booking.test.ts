@@ -81,7 +81,7 @@ async function tattooer(
           consultationMinutes: opts.duration ?? 30,
           bufferMinutes: opts.buffer ?? 0,
           googleConnectedAt: new Date(),
-          fairnessShare: { create: { weight } },
+          fairnessShares: { create: { campaignId: "gewinnspiel", weight } },
           // Monday 10:00–12:00
           availabilityRules: { create: [{ weekday: 1, startMinute: 600, endMinute: 720 }] },
         },
@@ -97,6 +97,7 @@ async function lead(name = "Kunde") {
     await prisma.lead.create({
       data: {
         source: "MANUAL",
+        campaignId: "gewinnspiel",
         name,
         phoneE164: "+4915112345678",
         phoneValid: true,
@@ -164,6 +165,42 @@ describe("bookConsultation", () => {
     // 11:00 → a (deficit a = 2/3·4 − 2 = 0.67 > b = 1/3·4 − 1 = 0.33), 11:00 → b (a busy),
     // 11:30 → a (a = 2/3·6 − 3 = 1 > b = 1/3·6 − 2 = 0) → final split 4:2 = target 2:1
     expect(winners).toEqual(["a", "b", "a", "a", "b", "a"]);
+  });
+
+  it("counts only consultations of the same campaign; without campaign no fairness", async () => {
+    const other = await prisma.campaign.create({ data: { name: "Winter" } });
+    // Alex already has two consultations from "Gewinnspiel" …
+    for (const time of ["10:00", "10:30"])
+      await bookConsultation(deps, { leadId: await lead(), startsAt: at(time), tattooerId: ids.a });
+    // … in "Winter" Kim has a share of 3, Alex 1: Kim wins although Alex is busier overall
+    await prisma.fairnessShare.createMany({
+      data: [
+        { campaignId: other.id, tattooerId: ids.a, weight: 1 },
+        { campaignId: other.id, tattooerId: ids.b, weight: 3 },
+      ],
+    });
+    const winter = await lead("Winter-Kunde");
+    await prisma.lead.update({ where: { id: winter }, data: { campaignId: other.id } });
+    expect(
+      (await bookConsultation(deps, { leadId: winter, startsAt: at("11:00") })).tattooerId,
+    ).toBe(ids.b);
+    const { members } = await loadFairnessMembers(prisma, at("23:00"), other.id);
+    expect(members.find((m) => m.tattooerId === ids.a)?.count).toBe(0);
+    expect(members.find((m) => m.tattooerId === ids.b)?.count).toBe(1);
+
+    // "Ohne Kampagne": nothing counted, a 0 % share elsewhere does not matter
+    await prisma.fairnessShare.update({
+      where: { campaignId_tattooerId: { campaignId: "gewinnspiel", tattooerId: ids.b } },
+      data: { weight: 0 },
+    });
+    const direct = await loadFairnessMembers(prisma, at("23:00"), "direct");
+    expect(direct.members.every((m) => m.count === 0 && m.weight === 1)).toBe(true);
+    const slots = await getAvailableSlots(deps, {
+      from: at("00:00"),
+      to: at("23:59"),
+      campaignId: "direct",
+    });
+    expect(slots.some((s) => s.tattooers.some((t) => t.tattooerId === ids.b))).toBe(true);
   });
 
   it("prevents double booking under concurrency", async () => {
@@ -235,9 +272,12 @@ describe("bookConsultation", () => {
 
   it("gives a 0 % tattooer nothing automatically, only when chosen by name", async () => {
     // Kim at 0 %, and Alex busy at 10:00: only Kim would be free
-    await prisma.fairnessShare.update({ where: { tattooerId: ids.b }, data: { weight: 0 } });
+    await prisma.fairnessShare.update({
+      where: { campaignId_tattooerId: { campaignId: "gewinnspiel", tattooerId: ids.b } },
+      data: { weight: 0 },
+    });
     calendar.busy.set(ids.a, [{ start: at("10:00"), end: at("10:30") }]);
-    const range = { from: at("00:00"), to: at("23:59") };
+    const range = { from: at("00:00"), to: at("23:59"), campaignId: "gewinnspiel" };
     const auto = await getAvailableSlots(deps, range);
     expect(auto.some((s) => s.tattooers.some((t) => t.tattooerId === ids.b))).toBe(false);
     expect(auto.some((s) => s.start.getTime() === at("10:00").getTime())).toBe(false);
@@ -255,7 +295,10 @@ describe("bookConsultation", () => {
     expect(manual.tattooerId).toBe(ids.b);
 
     // Everyone at 0 % = nothing configured: everyone stays in
-    await prisma.fairnessShare.update({ where: { tattooerId: ids.a }, data: { weight: 0 } });
+    await prisma.fairnessShare.update({
+      where: { campaignId_tattooerId: { campaignId: "gewinnspiel", tattooerId: ids.a } },
+      data: { weight: 0 },
+    });
     calendar.busy.clear();
     expect(
       (await bookConsultation(deps, { leadId: await lead(), startsAt: at("11:00") })).tattooerId,
@@ -576,7 +619,7 @@ describe("walk-in customers", () => {
       }),
     ).resolves.toBeTruthy();
     // Fairness only counts real consultations
-    const { members } = await loadFairnessMembers(prisma, at("23:00"));
+    const { members } = await loadFairnessMembers(prisma, at("23:00"), "gewinnspiel");
     expect(members.find((m) => m.tattooerId === ids.a)?.count).toBe(1);
   });
 

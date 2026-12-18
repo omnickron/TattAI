@@ -31,7 +31,10 @@ import {
   setFallbackAction,
   updateCampaignAction,
 } from "../actions";
-import { CAMPAIGN_TABS, CampaignTabs, type CampaignTab } from "./tabs";
+import { BotTab } from "./bot-tab";
+import { FairnessTab } from "./fairness-tab";
+import { MessagesTab } from "./messages-tab";
+import { CAMPAIGN_TABS, CampaignTabs, DIRECT_TABS, type CampaignTab } from "./tabs";
 
 export const metadata: Metadata = { title: "Kampagne" };
 
@@ -42,13 +45,15 @@ export default async function CampaignPage({ params, searchParams }: PageProps<"
   const { id } = await params;
   const sp = await searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
-  const tab = (CAMPAIGN_TABS.find((t) => t.key === str("tab"))?.key ?? "uebersicht") as CampaignTab;
-
   const campaign = await prisma.campaign.findUnique({
     where: { id },
     include: { forms: { orderBy: { createdAt: "asc" } } },
   });
-  if (!campaign || campaign.kind !== "META") notFound();
+  if (!campaign) notFound();
+  const direct = campaign.kind === "DIRECT";
+  const tabs = direct ? DIRECT_TABS : CAMPAIGN_TABS.map((t) => t.key);
+  const requested = CAMPAIGN_TABS.find((t) => t.key === str("tab"))?.key;
+  const tab: CampaignTab = requested && tabs.includes(requested) ? requested : "uebersicht";
   const status = CAMPAIGN_STATUS_LABELS[campaign.status];
 
   return (
@@ -62,9 +67,13 @@ export default async function CampaignPage({ params, searchParams }: PageProps<"
         title={campaign.name}
         description={
           <span className="inline-flex flex-wrap items-center gap-2">
-            <Badge tone={status.tone}>{status.label}</Badge>
+            {direct ? (
+              <span>Von Hand angelegte Kontakte – ohne Erstnachrichten und ohne Fairness.</span>
+            ) : (
+              <Badge tone={status.tone}>{status.label}</Badge>
+            )}
             {campaign.isFallback && <Badge tone="blue">Neue Formulare landen hier</Badge>}
-            <span>Seit {formatDate(campaign.createdAt)}</span>
+            {!direct && <span>Seit {formatDate(campaign.createdAt)}</span>}
             {campaign.description && <span>· {campaign.description}</span>}
           </span>
         }
@@ -74,12 +83,14 @@ export default async function CampaignPage({ params, searchParams }: PageProps<"
           </ButtonLink>
         }
       />
-      <CampaignTabs id={campaign.id} active={tab} />
-      {tab === "uebersicht" ? (
+      <CampaignTabs id={campaign.id} active={tab} tabs={tabs} />
+      {tab === "uebersicht" && (
         <Overview campaignId={campaign.id} from={str("from")} to={str("to")} />
-      ) : (
-        <Settings campaign={campaign} />
       )}
+      {tab === "nachrichten" && <MessagesTab campaignId={campaign.id} />}
+      {tab === "bot" && <BotTab campaign={campaign} />}
+      {tab === "fairness" && <FairnessTab campaignId={campaign.id} />}
+      {tab === "einstellungen" && <Settings campaign={campaign} />}
     </>
   );
 }

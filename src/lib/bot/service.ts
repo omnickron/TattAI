@@ -107,7 +107,12 @@ export const slotQuerySchema = z.object({
 });
 
 /** Free start times across all tattooers (the backend assigns the tattooer when booking). */
-export async function botSlots(deps: BotDeps, query: z.infer<typeof slotQuerySchema>) {
+export async function botSlots(
+  deps: BotDeps,
+  query: z.infer<typeof slotQuerySchema>,
+  /** Campaign of the chat: its fairness decides who is offered (0 % left out) */
+  campaignId?: string | null,
+) {
   const now = nowOf(deps);
   const from = query.from && query.from > now ? query.from : now;
   const maxTo = new Date(now.getTime() + SCHEDULING_DEFAULTS.horizonDays * DAY);
@@ -116,9 +121,9 @@ export async function botSlots(deps: BotDeps, query: z.infer<typeof slotQuerySch
       ? query.to
       : new Date(Math.min(from.getTime() + 14 * DAY, maxTo.getTime()));
   if (to <= from) return { from, to, slots: [] };
-  const pooled = await getAvailableSlots(deps, { from, to });
+  const pooled = await getAvailableSlots(deps, { from, to, campaignId });
   // Right before/after an appointment of the person who would get it: offer these first
-  const backToBack = await backToBackSlotStarts(deps, pooled);
+  const backToBack = await backToBackSlotStarts(deps, pooled, campaignId);
   return {
     from,
     to,
