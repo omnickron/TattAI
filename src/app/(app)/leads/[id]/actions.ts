@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
 import { leadScope, requireAdmin, requireUser } from "@/lib/auth/session";
+import { relinkLead } from "@/lib/contacts/contacts";
+import { removeContactIfEmpty } from "@/lib/contacts/photos";
 import { prisma } from "@/lib/db";
 import { APP_TIMEZONE } from "@/lib/format";
 import { LEAD_STATUS_ORDER } from "@/lib/labels";
@@ -78,6 +80,8 @@ export async function updateLead(
       ...(current.status !== nextStatus ? { statusChangedAt: new Date() } : {}),
     },
   });
+  // Other number: the inquiry may belong to another person now (same number = same contact)
+  if (normalized.e164 !== current.phoneE164) await relinkLead(prisma, leadId);
   if (whatsappOptOut)
     await cancelQueued(prisma, leadId, [
       "FIRST_CONTACT",
@@ -151,8 +155,13 @@ export async function deleteLead(leadId: string): Promise<ActionState> {
   await requireAdmin();
   // Calendar entries contain customer data: queue their removal before the lead is gone.
   await queueLeadEventDeletions(prisma, leadId);
+  const contactId = (
+    await prisma.lead.findUnique({ where: { id: leadId }, select: { contactId: true } })
+  )?.contactId;
   await prisma.lead.delete({ where: { id: leadId } }).catch(() => null);
   await deleteLeadFiles(leadId);
+  // Last inquiry of the person: the contact (Kundenkarte, photos) goes as well
+  await removeContactIfEmpty(prisma, contactId);
   await processCalendarDeletions(schedulingDeps()).catch((err) =>
     console.error("[calendar] deletions:", err),
   );

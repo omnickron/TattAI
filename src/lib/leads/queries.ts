@@ -94,6 +94,7 @@ export async function listLeads(user: CurrentUser, filters: LeadFilters) {
         manualUnreadAt: true,
         metaCampaignName: true,
         campaign: { select: { name: true, kind: true } },
+        contact: { select: { _count: { select: { leads: true } } } },
         metaPlatform: true,
         source: true,
         createdAt: true,

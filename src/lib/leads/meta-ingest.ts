@@ -3,6 +3,7 @@ import type { CountryCode } from "libphonenumber-js";
 import { mapMetaLead } from "../meta/map-lead";
 import type { LeadgenChangeValue, MetaLeadFetcher, MetaWebhookPayload } from "../meta/types";
 import { getConsentSettings } from "../settings";
+import { contactIdFor } from "@/lib/contacts/contacts";
 import { campaignForForm } from "../campaigns/campaigns";
 
 export const META_LEADGEN_PROVIDER = "meta_leadgen";
@@ -93,11 +94,14 @@ export async function processWebhookEvent(
       const mapped = mapMetaLead(data, consent, defaultCountry);
       const metaFormId = data.form_id ?? change.form_id ?? null;
       const campaignId = await campaignForForm(prisma, metaFormId);
+      // Same number = same person: the inquiry joins the existing contact
+      const contactId = await contactIdFor(prisma, mapped);
       try {
         await prisma.lead.create({
           data: {
             source: "META_LEAD_AD",
             campaignId,
+            contactId,
             metaLeadId: leadgenId,
             metaPageId: change.page_id ?? null,
             metaFormId,

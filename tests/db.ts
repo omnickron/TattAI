@@ -14,7 +14,7 @@ export async function resetDatabase(prisma: ReturnType<typeof createTestPrisma>)
              "AvailabilityException", "TattooerProfile", "User", "OutboundMessage", "FollowUpStep",
              "ReminderRule", "WhatsAppTemplate", "MessagingSettings", "LeadAttachment", "BotDelivery", "ContentItem", "Invoice", "BotKnowledge", "BillingSettings", "BotTurn", "BotSettings", "PushSubscription", "BotEvalRun", "IntegrationSetting", "IntegrationSettingLog",
              "CalendarEventDeletion", "AfterConsultationRule", "VoiceMemo", "VoiceMemoSend",
-             "Campaign", "CampaignForm"
+             "Campaign", "CampaignForm", "Contact", "ContactPhoto"
              RESTART IDENTITY CASCADE
   `);
   // System campaign "Ohne Kampagne" (default of Lead.campaignId) and the fallback campaign

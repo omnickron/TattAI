@@ -2,6 +2,7 @@
 // Safe to run repeatedly (upserts by e-mail / Meta lead id).
 import "dotenv/config";
 import type { LeadStatus } from "../src/generated/prisma/client";
+import { contactIdFor } from "../src/lib/contacts/contacts";
 import { MockLeadFetcher } from "../src/lib/meta/graph";
 import { mapMetaLead } from "../src/lib/meta/map-lead";
 import { createPrismaClient } from "../src/lib/prisma-client";
@@ -244,6 +245,8 @@ async function main() {
     const lead = await prisma.lead.create({
       data: {
         source: "META_LEAD_AD",
+        campaignId: "gewinnspiel",
+        contactId: await contactIdFor(prisma, mapped),
         metaLeadId,
         metaFormId: data.form_id,
         metaCampaignId: data.campaign_id,

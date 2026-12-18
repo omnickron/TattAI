@@ -83,6 +83,7 @@ model TattooerProfile {
   availabilityExceptions AvailabilityException[]
   consultations          Consultation[]
   fairnessShares         FairnessShare[]
+  favoriteOf             Contact[]
 }
 
 // Recurring weekly availability, in local time (Europe/Berlin).
@@ -204,9 +205,59 @@ model CampaignForm {
   @@index([campaignId])
 }
 
+/// Interest in more tattoos (Kundenkarte)
+enum TattooInterest {
+  YES
+  MAYBE
+  NO
+}
+
+/// A person (decision of 18.12.2026). Every form inquiry is a Lead ("Anfrage") of the contact,
+/// in its campaign; inquiries with the same phone number belong to the same contact.
+model Contact {
+  id                 String           @id @default(cuid())
+  name               String
+  // Same number = same person; contacts without a valid number stay on their own
+  phoneE164          String?          @unique
+  email              String?
+  instagram          String?
+  // Style set by hand (a suggestion comes from the tattoo idea)
+  style              String?
+  moreTattoos        TattooInterest?
+  // Favourite tattooer set by hand (otherwise the one with the most sessions is shown)
+  favoriteTattooerId String?
+  favoriteTattooer   TattooerProfile? @relation(fields: [favoriteTattooerId], references: [id], onDelete: SetNull)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  leads  Lead[]
+  photos ContactPhoto[]
+}
+
+/// Photos on the Kundenkarte (e.g. the finished tattoo). Private storage, served only to the
+/// admin and tattooers who see one of the contact's inquiries.
+model ContactPhoto {
+  id           String   @id @default(cuid())
+  contactId    String
+  contact      Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  // Relative to MEDIA_STORAGE_DIR
+  storagePath  String
+  mimeType     String
+  sizeBytes    Int
+  caption      String?
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  @@index([contactId])
+}
+
 model Lead {
   id     String     @id @default(cuid())
   source LeadSource
+
+  // The person this inquiry belongs to (set on creation; the worker links leftovers)
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
 
   // Campaign of this inquiry ("direct" = Ohne Kampagne)
   campaignId String   @default("direct")
@@ -303,6 +354,7 @@ model Lead {
   @@index([status])
   @@index([createdAt])
   @@index([campaignId])
+  @@index([contactId])
   @@index([metaCampaignId])
   @@index([phoneE164])
 }

@@ -5,6 +5,7 @@
  */
 import type { PrismaClient } from "@/generated/prisma/client";
 import { deleteLeadFiles } from "../whatsapp/media";
+import { removeContactIfEmpty } from "../contacts/photos";
 
 export const LEAD_RETENTION_MONTHS = 10;
 
@@ -15,7 +16,7 @@ export function retentionCutoff(now: Date, months = LEAD_RETENTION_MONTHS): Date
 }
 
 export async function purgeStaleLeads(
-  prisma: Pick<PrismaClient, "lead">,
+  prisma: Pick<PrismaClient, "lead" | "contact">,
   opts: {
     now?: Date;
     months?: number;
@@ -34,12 +35,12 @@ export async function purgeStaleLeads(
         { OR: [{ lastOutboundAt: null }, { lastOutboundAt: { lt: cutoff } }] },
       ],
     },
-    select: { id: true },
+    select: { id: true, contactId: true },
     take: opts.limit ?? 500,
   });
   const removeFiles = opts.deleteFiles ?? ((id: string) => deleteLeadFiles(id));
   let deleted = 0;
-  for (const { id } of stale) {
+  for (const { id, contactId } of stale) {
     // Messages, notes, attachments rows etc. go with the lead (cascade)
     const gone = await prisma.lead.delete({ where: { id } }).then(
       () => true,
@@ -47,6 +48,8 @@ export async function purgeStaleLeads(
     );
     if (!gone) continue;
     await removeFiles(id).catch((err) => console.error(`[retention] files of ${id}:`, err));
+    // The contact goes too once its last inquiry is gone
+    await removeContactIfEmpty(prisma, contactId);
     deleted++;
   }
   return { deleted, cutoff };

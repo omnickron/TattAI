@@ -23,6 +23,7 @@ import {
 } from "./actions";
 import { listCampaigns } from "@/lib/campaigns/campaigns";
 import { ChatSection } from "./chat";
+import { CustomerCard } from "./customer-card";
 import { TattooAppointments } from "./tattoo-appointments";
 import { TattooIdea } from "./tattoo-idea";
 import { ConsultationsSection } from "./consultations";
@@ -85,6 +86,10 @@ export default async function LeadPage({ params, searchParams }: PageProps<"/lea
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] [&>*]:min-w-0">
         <div className="space-y-4">
+          {lead.contactId && (
+            <CustomerCard user={user} contactId={lead.contactId} currentLeadId={lead.id} />
+          )}
+
           <Card>
             <CardTitle>Kontakt</CardTitle>
             <dl>

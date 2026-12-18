@@ -88,6 +88,28 @@ describe("Meta leadgen ingestion", () => {
     ).toMatchObject({ campaignId: "gewinnspiel", autoAssigned: true });
   });
 
+  it("adds a second inquiry with the same number to the same contact", async () => {
+    const mock = new MockLeadFetcher();
+    const fetcher: MetaLeadFetcher = {
+      fetchLead: async (id) => {
+        const data = await mock.fetchLead(id);
+        // Both inquiries come from the same phone number
+        return {
+          ...data,
+          field_data: (data.field_data ?? []).map((f) =>
+            f.name === "phone_number" ? { ...f, values: ["+49 151 23456789"] } : f,
+          ),
+        };
+      },
+    };
+    await ingest(payload("lead-a", "lead-b"), deps(fetcher));
+    const leads = await prisma.lead.findMany();
+    expect(leads).toHaveLength(2);
+    expect(leads[0].contactId).toBeTruthy();
+    expect(leads[1].contactId).toBe(leads[0].contactId);
+    expect(await prisma.contact.count()).toBe(1);
+  });
+
   it("ignores repeated deliveries of the same lead", async () => {
     const fetcher = new MockLeadFetcher();
     const spy = vi.spyOn(fetcher, "fetchLead");

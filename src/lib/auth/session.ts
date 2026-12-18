@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import type { Prisma } from "@/generated/prisma/client";
+export { leadScope } from "./scope";
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof loadUser>>> & {
   /** The operator looks at the app with a tattooer's rights (own tattooer profile) */
@@ -64,15 +64,6 @@ export async function requireOperator(): Promise<CurrentUser> {
   const user = await requireUser();
   if (!isOperator(user) || user.viewingAsTattooer) redirect("/");
   return user;
-}
-
-/** Restricts lead queries: tattooers only see leads with a consultation of theirs. */
-export function leadScope(user: CurrentUser): Prisma.LeadWhereInput {
-  // Test customers of the bot test are never shown
-  if (user.role === "ADMIN") return { isTest: false };
-  const tattooerId = user.tattooerProfile?.id;
-  if (!tattooerId) return { id: "__none__" };
-  return { isTest: false, consultations: { some: { tattooerId } } };
 }
 
 /** The signed-in user's tattooer profile id (admin included, as the owner also tattoos). */

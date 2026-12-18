@@ -189,7 +189,14 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                     )}
                   </span>
                   <span className="col-span-2 truncate text-sm text-ink-soft md:col-span-1">
-                    {[lead.campaign.name, lead.metaPlatform && PLATFORM_LABELS[lead.metaPlatform]]
+                    {[
+                      lead.campaign.name,
+                      lead.metaPlatform && PLATFORM_LABELS[lead.metaPlatform],
+                      // Same person asked several times (e.g. in other campaigns)
+                      isAdmin &&
+                        (lead.contact?._count.leads ?? 0) > 1 &&
+                        `${lead.contact!._count.leads} Anfragen`,
+                    ]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>

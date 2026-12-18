@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { ActionState } from "@/lib/action-state";
 import { type CurrentUser, leadScope, requireTattooer, requireUser } from "@/lib/auth/session";
+import { contactIdFor } from "@/lib/contacts/contacts";
 import { prisma } from "@/lib/db";
 import { APP_TIMEZONE } from "@/lib/format";
 import { LEAD_STATUS_LABELS } from "@/lib/labels";
@@ -271,6 +272,8 @@ async function resolveLead(
       await prisma.lead.create({
         data: {
           source: "MANUAL",
+          // Known number: the new inquiry joins the existing contact
+          contactId: await contactIdFor(prisma, { name, phoneE164: phone.e164 }),
           name: name.slice(0, 200),
           phoneRaw: phoneRaw || null,
           phoneE164: phone.e164,
