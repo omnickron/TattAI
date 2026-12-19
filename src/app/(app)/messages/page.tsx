@@ -337,9 +337,9 @@ async function BroadcastsTab({ form }: { form: React.ReactNode }) {
         <CardTitle>Neuer Broadcast</CardTitle>
         {form}
         <p className="mt-3 text-xs text-ink-soft">
-          Die Nachrichten gehen zu den Sendezeiten raus, mit Abstand zwischen den Nachrichten.
-          Sie zählen nicht ins Tageslimit; Erstnachrichten der Kampagnen gehen immer vor.
-          Antworten landen in „Chats“; der Bot antwortet dort nicht.
+          Die Nachrichten gehen zu den Sendezeiten raus, mit Abstand zwischen den Nachrichten. Sie
+          zählen nicht ins Tageslimit; Erstnachrichten der Kampagnen gehen immer vor. Antworten
+          landen in „Chats“; der Bot antwortet dort nicht.
         </p>
       </Card>
     </div>
