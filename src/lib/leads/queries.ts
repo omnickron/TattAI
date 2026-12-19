@@ -1,4 +1,5 @@
 import { DIRECT_CAMPAIGN_ID, listCampaigns } from "@/lib/campaigns/campaigns";
+import { manuallyHandledWhere } from "@/lib/bot/state";
 import "server-only";
 import type { LeadStatus, Prisma } from "@/generated/prisma/client";
 import { leadScope, type CurrentUser } from "@/lib/auth/session";
@@ -70,7 +71,7 @@ export async function listLeads(user: CurrentUser, filters: LeadFilters) {
       filters.campaign ? { campaignId: filters.campaign } : {},
       filters.q ? searchWhere(filters.q) : {},
       filters.view === "customers" ? customersWhere(user) : {},
-      filters.manual ? { botEnabled: false } : {},
+      filters.manual ? manuallyHandledWhere : {},
       filters.hideContacted ? { status: { not: "CONTACTED" as const } } : {},
     ],
   };
@@ -91,6 +92,7 @@ export async function listLeads(user: CurrentUser, filters: LeadFilters) {
         status: true,
         whatsappConsent: true,
         botEnabled: true,
+        botDisabledReason: true,
         manualUnreadAt: true,
         metaCampaignName: true,
         campaign: { select: { name: true, kind: true } },
@@ -103,7 +105,7 @@ export async function listLeads(user: CurrentUser, filters: LeadFilters) {
     prisma.lead.count({ where }),
     prisma.lead.groupBy({ by: ["status"], where: scope, _count: { _all: true } }),
     prisma.lead.groupBy({ by: ["campaignId"], where: scope, _count: { _all: true } }),
-    prisma.lead.count({ where: { AND: [scope, { botEnabled: false }] } }),
+    prisma.lead.count({ where: { AND: [scope, manuallyHandledWhere] } }),
   ]);
 
   return {

@@ -1,4 +1,5 @@
 import { retryOutboundAction } from "../../leads/[id]/actions";
+import { manuallyHandledWhere } from "@/lib/bot/state";
 import { ActionButton } from "../billing/buttons";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -84,7 +85,7 @@ export default async function WhatsAppPage() {
         include: { lead: { select: { id: true, name: true } } },
       }),
       prisma.botDelivery.groupBy({ by: ["status"], _count: { _all: true } }),
-      prisma.lead.count({ where: { botEnabled: false } }),
+      prisma.lead.count({ where: manuallyHandledWhere }),
     ]);
   const batch = activeBatch(now, cfg);
   const next = nextSendTime(now, cfg);

@@ -6,6 +6,7 @@ import { checkBotAuth, signBotEvent } from "@/lib/bot/auth";
 import { deliverBotEvents } from "@/lib/bot/deliveries";
 import {
   botBook,
+  botCancel,
   botLead,
   botReschedule,
   botSaveTattooSummary,
@@ -102,6 +103,8 @@ async function lead(overrides: Record<string, unknown> = {}) {
     data: {
       source: "META_LEAD_AD",
       name: "Lena Müller",
+      // The bot only handles campaign inquiries
+      campaignId: "gewinnspiel",
       phoneE164: "+4915112345678",
       phoneValid: true,
       whatsappConsent: true,
@@ -197,6 +200,42 @@ describe("human takeover and bot switch", () => {
     const received = await prisma.botDelivery.findMany({ where: { event: "message.received" } });
     expect(received).toHaveLength(1);
     expect(received[0].payload).toMatchObject({ message: { text: "Hallo", type: "text" } });
+  });
+});
+
+describe("bot scope: campaign inquiries until the first appointment", () => {
+  const forwarded = () => prisma.botDelivery.count({ where: { event: "message.received" } });
+
+  it("never answers contacts without a campaign, not even when switched on by hand", async () => {
+    const l = await lead({ campaignId: "direct" });
+    await processWhatsAppWebhook(prisma, inbound("in1"), NOW);
+    expect(await forwarded()).toBe(0);
+    await setBotEnabled(prisma, l.id, false, { userId });
+    expect(await setBotEnabled(prisma, l.id, true, { userId })).toBe(false);
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: l.id } })).botEnabled).toBe(false);
+    const err = toBotApiError(await botSendMessage(deps, l.id, { text: "Hi" }).catch((e) => e));
+    expect(err).toMatchObject({ status: 409, code: "BOT_DISABLED" });
+  });
+
+  it("finishes the booking turn, then hands the chat to the team for good", async () => {
+    const l = await lead();
+    const c = await botBook(deps, l.id, { startsAt: at(MON, "10:00").toISOString() });
+    const after = await prisma.lead.findUniqueOrThrow({ where: { id: l.id } });
+    expect(after).toMatchObject({ botEnabled: false, botDisabledReason: "BOOKED" });
+    // Same turn: the idea is saved and the confirmation goes out
+    await botSaveTattooSummary(deps, l.id, { motif: "Rose" });
+    await botSendMessage(deps, l.id, { text: "Gebucht – bis Montag!" });
+    expect(wa.texts).toHaveLength(1);
+    // Later: nothing goes to the bot any more, and it cannot be switched back on
+    deps.now = () => new Date(NOW.getTime() + 15 * 60_000);
+    await processWhatsAppWebhook(prisma, inbound("in2"), deps.now());
+    expect(await forwarded()).toBe(0);
+    expect(await setBotEnabled(prisma, l.id, true, { userId })).toBe(false);
+    const err = toBotApiError(await botCancel(deps, c.id).catch((e) => e));
+    expect(err).toMatchObject({ status: 409, code: "BOT_DISABLED" });
+    // Also after the appointment was cancelled
+    await prisma.consultation.update({ where: { id: c.id }, data: { status: "CANCELLED" } });
+    expect(await setBotEnabled(prisma, l.id, true, { userId })).toBe(false);
   });
 });
 

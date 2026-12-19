@@ -28,7 +28,7 @@ import {
   toBotApiError,
   type BotDeps,
 } from "./service";
-import { botActiveFor, isBotGloballyEnabled } from "./state";
+import { botActiveFor, isBotAllowed, isBotGloballyEnabled } from "./state";
 import { sendBotReply } from "../whatsapp/replies";
 import type { PushSender } from "../push";
 import { loadConsultationOptions } from "../consultation-options";
@@ -350,7 +350,11 @@ export async function runBotTurn(
   const cfg = deps.config ?? brainConfigFromEnv();
 
   const chat = await loadChat(deps, leadId, now);
-  if (!chat || !botActiveFor(chat, await isBotGloballyEnabled(prisma)))
+  if (
+    !chat ||
+    !botActiveFor(chat, await isBotGloballyEnabled(prisma)) ||
+    !(await isBotAllowed(prisma, leadId))
+  )
     return { outcome: "skipped" };
 
   const knowledge = toKnowledge(

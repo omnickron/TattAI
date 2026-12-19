@@ -157,6 +157,8 @@ beforeEach(async () => {
     data: {
       source: "META_LEAD_AD",
       name: "Lena Müller",
+      // The bot only handles campaign inquiries
+      campaignId: "gewinnspiel",
       phoneE164: "+4915112345678",
       phoneValid: true,
       whatsappConsent: true,
@@ -670,7 +672,7 @@ describe("safety nets", () => {
     ).toMatch(/Bot pausiert/);
   });
 
-  it("pushes a handover to the tattooer of the booked consultation and drops dead devices", async () => {
+  it("never runs on booked chats; a handover pushes to the tattooer of the consultation", async () => {
     const alex = await prisma.user.findFirstOrThrow({
       where: { name: "Alex" },
       include: { tattooerProfile: true },
@@ -690,16 +692,11 @@ describe("safety nets", () => {
       ],
     });
     push.gone.add("https://push.test/alex-old");
-    const brain = new ScriptedBrain([
-      () =>
-        reply([
-          answer("Ich gebe das an Alex weiter, er meldet sich.", {
-            uebergabe: true,
-            uebergabe_grund: "Frage zur Anzahlung",
-          }),
-        ]),
-    ]);
-    await runBotTurn({ ...base, brain, push }, leadId);
+    // Booked chats are handled by the team: the bot does not run, the handover still pushes
+    const brain = new ScriptedBrain([]);
+    expect((await runBotTurn({ ...base, brain, push }, leadId)).outcome).toBe("skipped");
+    expect(brain.calls).toHaveLength(0);
+    await handOverChat({ prisma, push }, leadId, "Frage zur Anzahlung", NOW);
     expect(push.sent).toEqual([
       {
         endpoint: "https://push.test/alex-phone",

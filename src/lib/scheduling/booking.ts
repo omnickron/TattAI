@@ -18,6 +18,7 @@ import { DEFAULT_TIME_ZONE } from "../time";
 import { buildConsultationEvent } from "./event-content";
 import { chooseTattooer, type FairnessMember } from "./fairness";
 import { DIRECT_CAMPAIGN_ID } from "../campaigns/campaigns";
+import { botOffData } from "../bot/state";
 import {
   computeFreeSlots,
   isSlotFree,
@@ -599,6 +600,11 @@ export async function bookConsultation(deps: SchedulingDeps, input: BookInput) {
         await tx.lead.update({
           where: { id: lead.id },
           data: { status: "CONSULTATION_BOOKED", statusChangedAt: now },
+        });
+        // First appointment: from now on the team handles the chat, never the bot again
+        await tx.lead.updateMany({
+          where: { id: lead.id, botEnabled: true },
+          data: botOffData("BOOKED", now),
         });
         // Reference images sent before (or of a moved/cancelled consultation) come along
         await tx.leadAttachment.updateMany({
@@ -1185,6 +1191,11 @@ export async function createManualConsultation(
           createdById: input.createdById ?? null,
         },
       });
+      // First appointment: from now on the team handles the chat, never the bot again
+      await tx.lead.updateMany({
+        where: { id: lead.id, botEnabled: true },
+        data: botOffData("BOOKED", now),
+      });
       if (
         [
           "NEW",
@@ -1339,7 +1350,7 @@ export async function createWalkInProject(
     });
     await tx.lead.update({
       where: { id: lead.id },
-      data: { status: "TATTOO_BOOKED", statusChangedAt: now },
+      data: { status: "TATTOO_BOOKED", statusChangedAt: now, ...botOffIfOn(lead, now) },
     });
     return c;
   });
@@ -1397,4 +1408,9 @@ export async function backToBackSlotStarts(
     booked,
     bufferMinutes: new Map(profiles.map((p) => [p.id, p.bufferMinutes])),
   });
+}
+
+/** Switches the bot off (reason BOOKED) unless it already is. */
+function botOffIfOn(lead: { botEnabled: boolean }, now: Date) {
+  return lead.botEnabled ? botOffData("BOOKED", now) : {};
 }

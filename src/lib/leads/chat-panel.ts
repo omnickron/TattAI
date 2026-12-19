@@ -1,4 +1,5 @@
 import "server-only";
+import { botNotAllowedReason } from "@/lib/bot/state";
 import type { CurrentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getLeadForUser } from "@/lib/leads/queries";
@@ -38,6 +39,7 @@ export async function loadChatPanel(user: CurrentUser, leadId: string) {
         disabledReason: lead.botDisabledReason,
         handoverNote: lead.botHandoverNote,
         disabledBy: lead.botDisabledBy?.name ?? null,
+        notAllowed: await botNotAllowedReason(prisma, lead.id),
       },
       messages: lead.messages,
       planned: lead.outboundMessages,

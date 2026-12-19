@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { botNotAllowedReason, manuallyHandled } from "@/lib/bot/state";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -77,7 +78,7 @@ export default async function LeadPage({ params, searchParams }: PageProps<"/lea
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{lead.name}</h1>
         <LeadStatusBadge status={lead.status} />
         {lead.pinnedAt && <Badge tone="amber">📌 Angepinnt</Badge>}
-        {!lead.botEnabled && (
+        {manuallyHandled(lead) && (
           <a href="#chat">
             <Badge tone="violet">Manuell betreut</Badge>
           </a>
@@ -167,6 +168,7 @@ export default async function LeadPage({ params, searchParams }: PageProps<"/lea
               disabledReason: lead.botDisabledReason,
               handoverNote: lead.botHandoverNote,
               disabledBy: lead.botDisabledBy?.name ?? null,
+              notAllowed: await botNotAllowedReason(prisma, lead.id),
             }}
             messages={lead.messages}
             planned={lead.outboundMessages}

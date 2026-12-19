@@ -6,7 +6,7 @@
  */
 import type { PrismaClient } from "@/generated/prisma/client";
 import { handOverChat } from "../bot/handover";
-import { botActiveFor, isBotGloballyEnabled } from "../bot/state";
+import { botActiveFor, isBotAllowed, isBotGloballyEnabled } from "../bot/state";
 import type { PushSender } from "../push";
 import type { WhatsAppClient } from "./client";
 import { replyWindow, sendBotReply } from "./replies";
@@ -45,7 +45,11 @@ export async function processVoiceFallbacks(
     // Handled once, whatever happens below
     await prisma.message.update({ where: { id: m.id }, data: { voiceFallbackAt: now } });
     const lead = m.lead;
-    if (lead.whatsappOptOut || !botActiveFor(lead, globallyOn)) {
+    if (
+      lead.whatsappOptOut ||
+      !botActiveFor(lead, globallyOn) ||
+      !(await isBotAllowed(prisma, lead.id))
+    ) {
       // The team handles this chat already (or the customer opted out)
       result.skipped++;
       continue;

@@ -1,5 +1,6 @@
 "use server";
 
+import { botOffData } from "@/lib/bot/state";
 import { revalidatePath } from "next/cache";
 import type { ActionState } from "@/lib/action-state";
 import { type CurrentUser, leadScope, requireTattooer, requireUser } from "@/lib/auth/session";
@@ -278,6 +279,8 @@ async function resolveLead(
           phoneRaw: phoneRaw || null,
           phoneE164: phone.e164,
           phoneValid: phone.valid,
+          // Contacts without a campaign are never handled by the bot
+          ...botOffData("NO_CAMPAIGN", new Date()),
         },
       })
     ).id;

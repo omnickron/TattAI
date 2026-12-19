@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { manuallyHandled } from "@/lib/bot/state";
 import Link from "next/link";
 import { LeadStatusBadge } from "@/components/lead-status-badge";
 import { Badge, Button, ButtonLink, cn, Input } from "@/components/ui";
@@ -165,7 +166,7 @@ export default async function ChatsPage({ searchParams }: PageProps<"/chats">) {
                         <LeadStatusBadge status={c.status} />
                         {unread && <Badge tone="violet">Neu</Badge>}
                         {c.handoverOpen && <Badge tone="red">Braucht euch</Badge>}
-                        {!c.botEnabled && <Badge tone="violet">Manuell</Badge>}
+                        {manuallyHandled(c) && <Badge tone="violet">Manuell</Badge>}
                         {c.whatsappOptOut && <Badge tone="red">Opt-out</Badge>}
                         {c.windowOpen && !c.whatsappOptOut && <Badge tone="green">24 h</Badge>}
                       </span>

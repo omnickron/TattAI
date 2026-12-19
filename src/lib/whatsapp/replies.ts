@@ -4,7 +4,13 @@
  */
 import type { PrismaClient } from "@/generated/prisma/client";
 import { classifyError, WhatsAppApiError, type WhatsAppClient } from "./client";
-import { botActiveFor, isBotGloballyEnabled, setBotEnabled } from "../bot/state";
+import {
+  botActiveFor,
+  finishingBooking,
+  isBotAllowed,
+  isBotGloballyEnabled,
+  setBotEnabled,
+} from "../bot/state";
 import { pauseSending } from "./messaging";
 
 export const REPLY_WINDOW_MS = 24 * 3600_000;
@@ -66,9 +72,22 @@ export async function sendManualReply(
 export async function sendBotReply(deps: ReplyDeps, input: { leadId: string; text: string }) {
   const lead = await deps.prisma.lead.findUnique({
     where: { id: input.leadId },
-    select: { botEnabled: true, whatsappOptOut: true },
+    select: {
+      botEnabled: true,
+      whatsappOptOut: true,
+      botDisabledReason: true,
+      botDisabledAt: true,
+    },
   });
-  if (lead && !botActiveFor(lead, await isBotGloballyEnabled(deps.prisma))) {
+  // The confirmation of a booking the bot just made still goes out (the booking itself
+  // ended the bot's part in this chat)
+  const confirmation = lead != null && finishingBooking(lead, (deps.now ?? (() => new Date()))());
+  if (
+    lead &&
+    !confirmation &&
+    (!botActiveFor(lead, await isBotGloballyEnabled(deps.prisma)) ||
+      !(await isBotAllowed(deps.prisma, input.leadId)))
+  ) {
     throw new ReplyError("BOT_DISABLED", "Der Bot ist in diesem Chat ausgeschaltet.");
   }
   return sendFreeText(deps, { leadId: input.leadId, text: input.text, author: { bot: true } });

@@ -28,7 +28,7 @@ import {
 } from "@/lib/scheduling/session-calendar";
 import { defaultPhoneCountry } from "@/lib/settings";
 import { isLocalDate, isQuarterHour, parseTimeOfDay, zonedTimeToUtc } from "@/lib/time";
-import { setBotEnabled } from "@/lib/bot/state";
+import { botNotAllowedReason, botOffData, setBotEnabled } from "@/lib/bot/state";
 import { createWhatsAppClient } from "@/lib/whatsapp/client";
 import { cancelQueued, retryFailedOutbound } from "@/lib/whatsapp/messaging";
 import { resendFailedMessage, ResendError } from "@/lib/whatsapp/resend";
@@ -326,7 +326,15 @@ export async function setBotEnabledAction(leadId: string, enabled: boolean): Pro
     select: { id: true },
   });
   if (!lead) return { ok: false, message: "Kein Zugriff auf diesen Lead." };
-  await setBotEnabled(prisma, leadId, enabled, { userId: user.id, reason: "MANUAL" });
+  const changed = await setBotEnabled(prisma, leadId, enabled, {
+    userId: user.id,
+    reason: "MANUAL",
+  });
+  if (enabled && !changed && (await botNotAllowedReason(prisma, leadId)))
+    return {
+      ok: false,
+      message: "Der Bot ist nur für Kampagnen-Anfragen bis zur ersten Terminbuchung da.",
+    };
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/chats");
   return {
@@ -465,7 +473,14 @@ export async function changeLeadCampaignAction(
   const campaignId = String(formData.get("campaignId") ?? "");
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } });
   if (!campaign) return { ok: false, message: "Bitte eine Kampagne wählen." };
-  await prisma.lead.update({ where: { id: leadId }, data: { campaignId } });
+  await prisma.lead.update({
+    where: { id: leadId },
+    data: {
+      campaignId,
+      // Without a campaign the bot never answers
+      ...(campaign.kind !== "META" ? botOffData("NO_CAMPAIGN", new Date()) : {}),
+    },
+  });
   revalidatePath(`/leads/${leadId}`);
   return { ok: true, message: `Zur Kampagne „${campaign.name}“ verschoben.` };
 }

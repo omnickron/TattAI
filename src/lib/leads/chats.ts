@@ -3,6 +3,7 @@
  * chat list in WhatsApp. Admins see all, tattooers the customers they have
  * consultations with (same scope as the contact list).
  */
+import { manuallyHandledWhere } from "@/lib/bot/state";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { openHandoverWhere } from "../bot/handover";
 import { replyWindow } from "../whatsapp/replies";
@@ -33,7 +34,7 @@ function filterWhere(
     case "hilfe":
       return openHandoverWhere(scope);
     case "manuell":
-      return { botEnabled: false };
+      return manuallyHandledWhere;
     case "offen":
       return { lastInboundAt: { gt: new Date(now.getTime() - 24 * 3600_000) } };
     default:
@@ -89,6 +90,7 @@ export async function listChats(
       name: true,
       status: true,
       botEnabled: true,
+      botDisabledReason: true,
       manualUnreadAt: true,
       botHandoverAt: true,
       botHandoverResolvedAt: true,

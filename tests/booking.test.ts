@@ -458,9 +458,12 @@ describe("manual entries from the calendar", () => {
     expect(c).toMatchObject({ tattooerId: ids.b, mode: "PHONE" });
     expect(c.endsAt).toEqual(at("19:30"));
     expect(calendar.created.at(-1)?.event.summary).toBe("Beratung: Mara (Telefon)");
-    expect((await prisma.lead.findUniqueOrThrow({ where: { id: leadId } })).status).toBe(
-      "CONSULTATION_BOOKED",
-    );
+    expect(await prisma.lead.findUniqueOrThrow({ where: { id: leadId } })).toMatchObject({
+      status: "CONSULTATION_BOOKED",
+      // First appointment: the team handles the chat from now on
+      botEnabled: false,
+      botDisabledReason: "BOOKED",
+    });
     await expect(
       createManualConsultation(deps, {
         leadId,

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { manuallyHandled } from "@/lib/bot/state";
 import Link from "next/link";
 import { LeadStatusBadge } from "@/components/lead-status-badge";
 import {
@@ -182,7 +183,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums">
                     {formatPhone(lead.phoneE164, lead.phoneRaw)}
                     {!lead.phoneValid && <Badge tone="red">ungültig</Badge>}
-                    {!lead.botEnabled && <Badge tone="violet">Manuell betreut</Badge>}
+                    {manuallyHandled(lead) && <Badge tone="violet">Manuell betreut</Badge>}
                     {lead.manualUnreadAt && <Badge tone="red">Neue Nachricht</Badge>}
                     {!lead.whatsappConsent && lead.phoneValid && (
                       <Badge tone="amber">ohne Einwilligung</Badge>

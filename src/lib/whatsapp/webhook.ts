@@ -8,7 +8,7 @@ import type { PushSender } from "../push";
 import { statusAfterOptOut } from "../leads/opt-out";
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-import { botActiveFor, enqueueBotEvent, isBotGloballyEnabled } from "../bot/state";
+import { botActiveFor, enqueueBotEvent, isBotAllowed, isBotGloballyEnabled } from "../bot/state";
 import { classifyError } from "./client";
 import { cancelQueued, isOptOut, pauseSending, waitingForIntroMessages } from "./messaging";
 
@@ -210,7 +210,8 @@ async function handleInbound(prisma: PrismaClient, m: WaMessage, now: Date, push
     botActiveFor(
       { botEnabled: lead.botEnabled, whatsappOptOut: lead.whatsappOptOut || optOut },
       await isBotGloballyEnabled(prisma),
-    )
+    ) &&
+    (await isBotAllowed(prisma, lead.id))
   ) {
     await enqueueBotEvent(prisma, "message.received", lead.id, {
       leadId: lead.id,
