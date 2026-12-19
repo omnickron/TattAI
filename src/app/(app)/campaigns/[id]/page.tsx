@@ -83,14 +83,15 @@ export default async function CampaignPage({ params, searchParams }: PageProps<"
           </ButtonLink>
         }
       />
-      <CampaignTabs id={campaign.id} active={tab} tabs={tabs} />
-      {tab === "uebersicht" && (
-        <Overview campaignId={campaign.id} from={str("from")} to={str("to")} />
-      )}
-      {tab === "nachrichten" && <MessagesTab campaignId={campaign.id} />}
-      {tab === "bot" && <BotTab campaign={campaign} />}
-      {tab === "fairness" && <FairnessTab campaignId={campaign.id} />}
-      {tab === "einstellungen" && <Settings campaign={campaign} />}
+      <CampaignTabs id={campaign.id} active={tab} tabs={tabs}>
+        {tab === "uebersicht" && (
+          <Overview campaignId={campaign.id} from={str("from")} to={str("to")} />
+        )}
+        {tab === "nachrichten" && <MessagesTab campaignId={campaign.id} />}
+        {tab === "bot" && <BotTab campaign={campaign} />}
+        {tab === "fairness" && <FairnessTab campaignId={campaign.id} />}
+        {tab === "einstellungen" && <Settings campaign={campaign} />}
+      </CampaignTabs>
     </>
   );
 }
