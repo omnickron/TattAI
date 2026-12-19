@@ -4,12 +4,13 @@
  */
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
-export type BotDisabledReason = "HUMAN_TAKEOVER" | "MANUAL" | "BOT_HANDOVER";
+export type BotDisabledReason = "HUMAN_TAKEOVER" | "MANUAL" | "BOT_HANDOVER" | "CUSTOMER_MESSAGE";
 
 export const BOT_REASON_LABELS: Record<BotDisabledReason, string> = {
   HUMAN_TAKEOVER: "Chat von einem Menschen übernommen",
   MANUAL: "Auf „manuell betreut“ gestellt",
   BOT_HANDOVER: "Bot hat an einen Menschen übergeben",
+  CUSTOMER_MESSAGE: "Broadcast oder Automation an Kunden – Antworten betreut das Team",
 };
 
 type Db = Pick<PrismaClient, "lead" | "botDelivery" | "messagingSettings">;

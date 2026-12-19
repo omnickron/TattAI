@@ -10,7 +10,9 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { PLATFORM_LABELS } from "@/lib/labels";
 import { formatEuro } from "@/lib/outcomes/money";
 import { sessionRevenueCents } from "@/lib/outcomes/session-revenue";
+import { contactGroups } from "@/lib/messages/contact-groups";
 import { ActionButton } from "../../admin/billing/buttons";
+import { addToGroup, removeFromGroup } from "../../messages/actions";
 import { deleteContactPhotoAction, updateContactCard } from "./contact-actions";
 import { PhotoUploader } from "./photo-uploader";
 
@@ -54,6 +56,7 @@ export async function CustomerCard({
   ]);
   if (!card) return null;
   const { contact } = card;
+  const groups = user.role === "ADMIN" ? await contactGroups(contact.id) : null;
   const appointments = [
     ...card.consultations
       .filter((c) => !c.walkIn)
@@ -224,6 +227,48 @@ export async function CustomerCard({
           </ul>
         )}
       </section>
+
+      {groups && (
+        <section className="mb-4">
+          <h3 className="mb-2 text-sm font-semibold">Gruppen</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            {groups.member.length === 0 && (
+              <span className="text-sm text-ink-soft">In keiner Gruppe.</span>
+            )}
+            {groups.member.map((g) => (
+              <span key={g.id} className="inline-flex items-center gap-1">
+                <Link href={`/messages/groups/${g.id}`}>
+                  <Badge tone={g.automatic ? "blue" : "gray"}>{g.name}</Badge>
+                </Link>
+                {!g.automatic && (
+                  <ActionButton action={removeFromGroup.bind(null, g.id, contact.id)}>
+                    ✕
+                  </ActionButton>
+                )}
+              </span>
+            ))}
+          </div>
+          {groups.addable.length > 0 && (
+            <ActionForm action={addToGroup.bind(null, contact.id)} className="mt-2">
+              <div className="flex gap-2">
+                <Select name="groupId" aria-label="Gruppe" defaultValue="" required>
+                  <option value="" disabled>
+                    Zu Gruppe hinzufügen …
+                  </option>
+                  {groups.addable.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </Select>
+                <Button type="submit" variant="secondary">
+                  Hinzufügen
+                </Button>
+              </div>
+            </ActionForm>
+          )}
+        </section>
+      )}
 
       <ActionForm
         action={updateContactCard.bind(null, contact.id)}

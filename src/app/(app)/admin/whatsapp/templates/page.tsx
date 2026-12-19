@@ -199,7 +199,7 @@ export default async function TemplatesPage({
             <Field
               label="Kategorie"
               htmlFor="category"
-              hint="Service für Erinnerungen; Erstkontakt je nach Inhalt."
+              hint="Service für Erinnerungen; Erstkontakt je nach Inhalt; Broadcasts und Automationen: Marketing."
             >
               <Select id="category" name="category" defaultValue="UTILITY">
                 <option value="UTILITY">Service (Utility)</option>

@@ -10,6 +10,8 @@ import type {
   PrismaClient,
 } from "@/generated/prisma/client";
 import { DEFAULT_TIME_ZONE, localDateOf, startOfLocalDay } from "../time";
+import { setBotEnabled } from "../bot/state";
+import { messageStillWanted, planAutomations } from "../messages/sending";
 import { classifyError, WhatsAppApiError, type WhatsAppClient } from "./client";
 import {
   compileTemplate,
@@ -46,6 +48,8 @@ const BULK_KINDS: OutboundKind[] = [
   "INTRO_MESSAGE",
   "FOLLOW_UP",
   "AFTER_CONSULTATION",
+  "BROADCAST",
+  "AUTOMATION",
 ];
 /** Messages that only go out while the lead's campaign is active. */
 const OPENING_KINDS: OutboundKind[] = ["FIRST_CONTACT", "INTRO_MESSAGE", "FOLLOW_UP"];
@@ -516,6 +520,7 @@ export async function templateValues(
     Name: lead.name,
     Studio: app?.studioName || "unser Studio",
   };
+  if (!outbound.consultationId) values.Tätowierer = "unser Team";
   if (outbound.consultationId) {
     const c = await deps.prisma.consultation.findUniqueOrThrow({
       where: { id: outbound.consultationId },
@@ -564,9 +569,17 @@ async function stillApplicable(
     consultationId: string | null;
     dedupeKey: string;
     afterRuleId?: string | null;
+    broadcastId?: string | null;
+    automationId?: string | null;
   },
   now: Date,
 ): Promise<boolean> {
+  // Customers gave consent in person (no form consent); the contact is checked instead
+  if (o.kind === "BROADCAST" || o.kind === "AUTOMATION") {
+    const l = await prisma.lead.findUnique({ where: { id: o.leadId } });
+    if (!l || !l.phoneValid || l.whatsappOptOut || !l.phoneE164) return false;
+    return messageStillWanted(prisma, o, now);
+  }
   const lead = await prisma.lead.findUnique({
     where: { id: o.leadId },
     include: { campaign: { select: { status: true } } },
@@ -799,6 +812,9 @@ export async function dispatchMessages(deps: MessagingDeps): Promise<DispatchRes
           data: { nextSendAllowedAt: gapUntil },
         }),
       ]);
+      // Replies of customers to broadcasts/automations go to the team, not to the booking bot
+      if (next.kind === "BROADCAST" || next.kind === "AUTOMATION")
+        await setBotEnabled(prisma, lead.id, false, { reason: "CUSTOMER_MESSAGE", now });
       result.sent++;
     } catch (err) {
       const code = err instanceof WhatsAppApiError ? err.code : null;
@@ -875,6 +891,8 @@ export async function runMessagingWorker(deps: MessagingDeps) {
   if (lease.count === 0) return { skipped: true as const };
   try {
     const planning = await planMessages(deps);
+    const automations = await planAutomations(deps.prisma, now);
+    if (automations) console.log(`[whatsapp] ${automations} automation message(s) planned`);
     const dispatch = await dispatchMessages(deps);
     return { skipped: false as const, ...planning, ...dispatch };
   } finally {

@@ -22,7 +22,14 @@ import {
 const PATH = "/admin/whatsapp/templates";
 
 const createSchema = z.object({
-  purpose: z.enum(["FIRST_CONTACT", "FOLLOW_UP", "REMINDER", "AFTER_CONSULTATION", "RECONNECT"]),
+  purpose: z.enum([
+    "FIRST_CONTACT",
+    "FOLLOW_UP",
+    "REMINDER",
+    "AFTER_CONSULTATION",
+    "RECONNECT",
+    "BROADCAST",
+  ]),
   name: z.string().trim().toLowerCase(),
   category: z.enum(["UTILITY", "MARKETING"]),
   bodyText: z.string(),
@@ -114,6 +121,7 @@ export async function deleteTemplate(id: string): Promise<ActionState> {
           phoneReminders: true,
           afterRules: true,
           firstContactFor: true,
+          automations: true,
           outboundMessages: true,
         },
       },
@@ -126,11 +134,12 @@ export async function deleteTemplate(id: string): Promise<ActionState> {
     t._count.followUpSteps && "Nachfassen",
     (t._count.reminderRules || t._count.phoneReminders) && "Erinnerungen",
     t._count.afterRules && "Nachrichten nach dem Termin",
+    t._count.automations && "Automationen",
   ].filter(Boolean);
   if (usedBy.length)
     return {
       ok: false,
-      message: `Wird in einer Kampagne noch verwendet (${usedBy.join(", ")}) – dort zuerst entfernen bzw. ein anderes Template wählen.`,
+      message: `Wird noch verwendet (${usedBy.join(", ")}) – dort zuerst entfernen bzw. ein anderes Template wählen.`,
     };
   // Templates are also removed at Meta (all versions); the chat history keeps the sent texts
   if (t.submissionCount) {

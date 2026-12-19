@@ -4,6 +4,7 @@ export const PURPOSE_LABELS = {
   REMINDER: "Erinnerung",
   AFTER_CONSULTATION: "Nach dem Termin",
   RECONNECT: "Wieder anschreiben",
+  BROADCAST: "Broadcast & Automation",
 } as const;
 
 export const TEMPLATE_STATUS_LABELS = {
@@ -20,6 +21,8 @@ export const OUTBOUND_KIND_LABELS = {
   FOLLOW_UP: "Nachfassen",
   REMINDER: "Erinnerung",
   AFTER_CONSULTATION: "Nach dem Termin",
+  BROADCAST: "Broadcast",
+  AUTOMATION: "Automation",
 } as const;
 
 export const AFTER_CONDITION_LABELS = {

@@ -34,7 +34,7 @@ type ChatMessage = {
 
 type Planned = {
   id: string;
-  kind: "FIRST_CONTACT" | "INTRO_MESSAGE" | "FOLLOW_UP" | "REMINDER" | "AFTER_CONSULTATION";
+  kind: keyof typeof OUTBOUND_KIND_LABELS;
   status: "QUEUED" | "SENT" | "FAILED" | "CANCELLED";
   step: number;
   notBefore: Date;

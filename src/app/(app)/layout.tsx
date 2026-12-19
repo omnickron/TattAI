@@ -100,6 +100,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                     muted: c.status !== "ACTIVE",
                   })),
               },
+              { href: "/messages", label: "Nachrichten", icon: "messages" as const },
               { href: "/content", label: "Content", icon: "content" as const },
             ],
           },
