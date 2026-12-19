@@ -234,6 +234,7 @@ async function tick() {
         prisma,
         fetcher: createLeadFetcher(),
         defaultCountry: defaultPhoneCountry(),
+        push,
       });
       if (retried.length) console.info("[worker] retried Meta lead fetches:", retried);
     } catch (err) {

@@ -195,6 +195,17 @@ describe("broadcasts", () => {
     expect(msgs[0].body).toContain("Hallo Lena");
   });
 
+  it("is not limited by the daily or batch limit", async () => {
+    await prisma.messagingSettings.update({
+      where: { id: 1 },
+      data: { maxPerDay: 1, maxPerBatch: 1 },
+    });
+    for (const n of ["Lena", "Mia", "Ida"])
+      await person(n, { sessionAt: new Date("2026-10-01T10:00:00Z") });
+    await queueBroadcast(prisma, { name: "Weihnachten", groupId: null, templateId }, clock);
+    expect((await dispatchMessages(deps)).sent).toBe(3);
+  });
+
   it("refuses unapproved texts and empty groups, and can be stopped", async () => {
     await expect(
       queueBroadcast(prisma, { name: "x", groupId: null, templateId }, clock),

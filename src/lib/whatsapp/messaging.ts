@@ -22,6 +22,7 @@ import {
 import {
   activeBatch,
   bulkDecision,
+  customerMessageDecision,
   immediateDecision,
   parseSendTimes,
   randomGapMs,
@@ -48,9 +49,9 @@ const BULK_KINDS: OutboundKind[] = [
   "INTRO_MESSAGE",
   "FOLLOW_UP",
   "AFTER_CONSULTATION",
-  "BROADCAST",
-  "AUTOMATION",
 ];
+/** Messages to customers outside the campaigns: not part of the daily/batch limits. */
+const CUSTOMER_KINDS: OutboundKind[] = ["BROADCAST", "AUTOMATION"];
 /** Messages that only go out while the lead's campaign is active. */
 const OPENING_KINDS: OutboundKind[] = ["FIRST_CONTACT", "INTRO_MESSAGE", "FOLLOW_UP"];
 /** Further opening messages are only planned for first contacts younger than this. */
@@ -138,6 +139,8 @@ export async function pauseSending(prisma: PrismaClient, reason: string, now = n
 }
 
 const eligibleLead = {
+  // Known customers are clarified by a person (see contacts/known-customer)
+  knownCustomerAt: null,
   whatsappConsent: true,
   phoneValid: true,
   whatsappOptOut: false,
@@ -588,6 +591,7 @@ async function stillApplicable(
     return false;
   // Campaign paused or archived since planning: no more opening messages or follow-ups
   if (OPENING_KINDS.includes(o.kind) && lead.campaign.status !== "ACTIVE") return false;
+  if (OPENING_KINDS.includes(o.kind) && lead.knownCustomerAt) return false;
   if (o.kind === "FIRST_CONTACT") return lead.status === "NEW";
   if (o.kind === "INTRO_MESSAGE")
     return (INTRO_STATUSES as readonly string[]).includes(lead.status);
@@ -671,7 +675,11 @@ export async function dispatchMessages(deps: MessagingDeps): Promise<DispatchRes
     ];
     const [sentToday, sentInBatch] = await Promise.all([
       prisma.outboundMessage.count({
-        where: { status: "SENT", sentAt: { gte: startOfLocalDay(localDateOf(now, tz), tz) } },
+        where: {
+          status: "SENT",
+          kind: { notIn: CUSTOMER_KINDS },
+          sentAt: { gte: startOfLocalDay(localDateOf(now, tz), tz) },
+        },
       }),
       batch
         ? prisma.outboundMessage.count({
@@ -724,6 +732,11 @@ export async function dispatchMessages(deps: MessagingDeps): Promise<DispatchRes
           ...(directIntro.length ? { NOT: { OR: directIntro } } : {}),
         },
         decide: () => bulkDecision(now, cfg, counters),
+      },
+      // Last: campaign messages always go first
+      {
+        filter: { kind: { in: CUSTOMER_KINDS } },
+        decide: () => customerMessageDecision(now, cfg, counters),
       },
     ];
     let next: Awaited<ReturnType<typeof queued>> = null;

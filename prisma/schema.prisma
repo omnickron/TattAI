@@ -84,6 +84,7 @@ model TattooerProfile {
   consultations          Consultation[]
   fairnessShares         FairnessShare[]
   favoriteOf             Contact[]
+  assignedLeads          Lead[]                  @relation("AssignedLeads")
 }
 
 // Recurring weekly availability, in local time (Europe/Berlin).
@@ -259,6 +260,13 @@ model Lead {
   // The person this inquiry belongs to (set on creation; the worker links leftovers)
   contactId String?
   contact   Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  // Inquiry of a person who already had an appointment (decision of 19.12.2026): no opening
+  // messages, bot paused; the responsible tattooer (or the admins) clarify it by hand
+  knownCustomerAt    DateTime?
+  // Tattooer who handles this inquiry without an own consultation yet (sees it, gets the push)
+  assignedTattooerId String?
+  assignedTattooer   TattooerProfile? @relation("AssignedLeads", fields: [assignedTattooerId], references: [id], onDelete: SetNull)
 
   // Campaign of this inquiry ("direct" = Ohne Kampagne)
   campaignId String   @default("direct")

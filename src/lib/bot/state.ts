@@ -5,7 +5,13 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 export type BotDisabledReason =
-  "HUMAN_TAKEOVER" | "MANUAL" | "BOT_HANDOVER" | "CUSTOMER_MESSAGE" | "BOOKED" | "NO_CAMPAIGN";
+  | "HUMAN_TAKEOVER"
+  | "MANUAL"
+  | "BOT_HANDOVER"
+  | "CUSTOMER_MESSAGE"
+  | "BOOKED"
+  | "NO_CAMPAIGN"
+  | "KNOWN_CUSTOMER";
 
 export const BOT_REASON_LABELS: Record<BotDisabledReason, string> = {
   HUMAN_TAKEOVER: "Chat von einem Menschen übernommen",
@@ -14,6 +20,7 @@ export const BOT_REASON_LABELS: Record<BotDisabledReason, string> = {
   CUSTOMER_MESSAGE: "Broadcast oder Automation an Kunden – Antworten betreut das Team",
   BOOKED: "Termin gebucht – ab jetzt betreut das Team den Chat",
   NO_CAMPAIGN: "Ohne Kampagne – der Bot ist nur für Kampagnen-Anfragen da",
+  KNOWN_CUSTOMER: "Bestandskunde hat erneut angefragt – bitte selbst klären",
 };
 
 /**

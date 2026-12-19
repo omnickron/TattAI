@@ -1,7 +1,7 @@
 /**
  * The bot hands a chat over to a person: bot off in this chat, reason on the lead
  * ("Braucht euch" list) and a push to whoever is responsible – the tattooer of the
- * upcoming consultation, otherwise the admins.
+ * upcoming consultation (or the one assigned to the inquiry), otherwise the admins.
  */
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { activeAdminIds, pushToUsers, type PushSender } from "../push";
@@ -34,10 +34,11 @@ export async function handOverChat(
         take: 1,
         select: { tattooer: { select: { userId: true, user: { select: { active: true } } } } },
       },
+      assignedTattooer: { select: { userId: true, user: { select: { active: true } } } },
     },
   });
   if (!deps.push) return;
-  const t = lead.consultations[0]?.tattooer;
+  const t = lead.consultations[0]?.tattooer ?? lead.assignedTattooer;
   const recipients = t?.user.active ? [t.userId] : await activeAdminIds(prisma);
   await pushToUsers(prisma, deps.push, recipients, {
     title: `${lead.name} braucht euch`,
@@ -61,7 +62,12 @@ export function openHandoverWhere(scope: {
     botHandoverResolvedAt: null,
     ...(scope.isAdmin
       ? {}
-      : { consultations: { some: { tattooerId: scope.tattooerId ?? "__none__" } } }),
+      : {
+          OR: [
+            { consultations: { some: { tattooerId: scope.tattooerId ?? "__none__" } } },
+            { assignedTattooerId: scope.tattooerId ?? "__none__" },
+          ],
+        }),
   };
 }
 

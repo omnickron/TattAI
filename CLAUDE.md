@@ -101,6 +101,7 @@ Die Zusammenfassung erscheint am Lead in der App UND im Beschreibungsfeld des Ka
 - Alle bisherigen Daten gehören zur Kampagne „Gewinnspiel“. Manuell angelegte Kontakte gehören zu „Ohne Kampagne“; dort gibt es keine Fairness.
 - **Kontakt und Anfrage:** Eine Person ist ein Kontakt; jede Formular-Anfrage ist eine Anfrage in ihrer Kampagne. Kundenkarte: Interesse an weiteren Tattoos, Stil (von Hand, mit Vorschlag aus der Tattoo-Idee), alle Termine, Umsatz gesamt, Lieblings-Tätowierer, Gruppen, Herkunft, Fotos, Instagram.
 - **Nachrichten (außerhalb der Kampagnen):** Gruppen (von Hand und automatisch über Filter), Broadcasts nur an Kunden (die Einwilligung holt das Studio vor Ort ein), Automationen wie „30 Tage nach dem Tattoo: wie ist es abgeheilt?“.
+- **Sonderfälle (Entscheidungen vom 19.12.2026):** Fragt ein Kontakt mit mindestens einem Termin über eine Kampagne erneut an, gibt es keine Erstnachrichten und keinen Bot; der zuständige Tätowierer (sonst der Admin) wird benachrichtigt und klärt es selbst. Wer nur angefragt hatte (auch nach Abmeldung), wird nach einem neuen Formular wieder angeschrieben; offene Erstnachrichten der älteren Anfrage entfallen. Broadcasts und Automationen zählen nicht ins Tageslimit.
 - **Bestellliste:** Häufige Artikel zum Antippen und freie Einträge; alle dürfen anlegen, jeder löscht nur die eigenen, nur der Admin hakt ab. Später: Benachrichtigung an den Inhaber, automatische Bestellungen.
 
 ## Lead-Status (Vorschlag)
