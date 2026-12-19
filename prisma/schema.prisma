@@ -37,6 +37,8 @@ model User {
   botDisabledLeads  Lead[]             @relation("BotDisabledBy")
   contentItems      ContentItem[]
   pushSubscriptions PushSubscription[]
+  orderItems        OrderItem[]        @relation("OrderItemCreatedBy")
+  orderItemsDone    OrderItem[]        @relation("OrderItemDoneBy")
 }
 
 enum CalendarProvider {
@@ -1302,4 +1304,31 @@ model Automation {
   updatedAt  DateTime          @updatedAt
 
   outboundMessages OutboundMessage[]
+}
+
+// ---------------------------------------------------------------------------
+// Bestellliste (decision of 18.12.2026): everyone adds, deletes only their own
+// open entries, only the admin checks entries off.
+// ---------------------------------------------------------------------------
+
+model OrderItem {
+  id          String    @id @default(cuid())
+  name        String
+  quantity    String?
+  createdById String
+  createdBy   User      @relation("OrderItemCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  doneAt      DateTime?
+  doneById    String?
+  doneBy      User?     @relation("OrderItemDoneBy", fields: [doneById], references: [id], onDelete: SetNull)
+
+  @@index([doneAt])
+}
+
+/** Frequent articles shown as chips to add with one tap (maintained by the admin). */
+model OrderFavorite {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
 }

@@ -45,6 +45,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const manualUnread = await prisma.lead.count({
     where: manualUnreadWhere({ isAdmin, tattooerId: user.tattooerProfile?.id ?? null }),
   });
+  // Admin: open entries on the order list
+  const openOrders = isAdmin ? await prisma.orderItem.count({ where: { doneAt: null } }) : 0;
   const followUps = await prisma.consultation.count({
     where: dueFollowUpWhere(
       new Date(),
@@ -81,6 +83,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         ...(user.tattooerProfile
           ? [{ href: "/availability", label: "Verfügbarkeit", icon: "availability" as const }]
           : []),
+        { href: "/orders", label: "Bestellliste", icon: "orders", badge: openOrders },
       ],
     },
     ...(isAdmin

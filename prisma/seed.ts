@@ -306,6 +306,20 @@ async function main() {
     created++;
   }
 
+  // Frequent articles on the order list
+  const favorites = [
+    "Handschuhe M",
+    "Handschuhe L",
+    "Folie",
+    "Nadeln 3RL",
+    "Farbkappen",
+    "Vaseline",
+  ];
+  await prisma.orderFavorite.createMany({
+    data: favorites.map((name, i) => ({ name, sortOrder: i + 1 })),
+    skipDuplicates: true,
+  });
+
   console.log(
     `Seed done: admin ${adminEmail}, ${TATTOOERS.length} tattooers, ${created} new leads.`,
   );

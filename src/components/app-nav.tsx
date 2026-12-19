@@ -22,7 +22,8 @@ export type NavIcon =
   | "operator"
   | "phone"
   | "campaigns"
-  | "messages";
+  | "messages"
+  | "orders";
 
 export type NavChild = { href: string; label: string; muted?: boolean };
 export type NavItem = {
@@ -105,6 +106,13 @@ const ICONS: Record<NavIcon, ReactNode> = {
   ),
   whatsapp: <path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z" />,
   messages: <path d="M4 5h16v11H8l-4 4zM8 9h8M8 12h5" />,
+  orders: (
+    <>
+      <path d="M3 4h2l2.4 11h10.2L20 7H6.2" />
+      <circle cx="9" cy="19.5" r="1.5" />
+      <circle cx="17" cy="19.5" r="1.5" />
+    </>
+  ),
   settings: (
     <>
       <circle cx="12" cy="12" r="3" />
