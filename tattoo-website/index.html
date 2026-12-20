@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tattoo Portfolio</title>
+<meta name="claude:search" content="Schlichte persönliche Website für einen Tätowierer mit Galerie der Arbeiten, Abschnitt über die Person, Ablauf einer Anfrage und Kontaktformular. Schwarze Linienzeichnungen auf weißem Grund mit einem roten Akzent, im Stil klassischer Tattoo-Flash-Bögen. Portfolio-Seite, Visitenkarte, Künstler-Homepage.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#141414,#f2f2f2);--soft:light-dark(#5c5c5c,#a9a9a9);--tile:light-dark(#f3f2f0,#1c1c1c);--line:light-dark(#e2e0dc,#2c2c2c);--red:light-dark(#d23a26,#ff6a52)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(40px,7vw,76px);letter-spacing:-.02em}
+h2{font-size:clamp(32px,4.5vw,48px);letter-spacing:-.01em;margin-bottom:24px}
+h3{font-size:20px;font-weight:500}
+p{margin:0 0 1em;max-width:62ch}
+a{color:inherit}
+svg{display:block}
+.wrap{max-width:1240px;margin-inline:auto}
+.band{padding-block:clamp(48px,7vw,104px);padding-inline:max(5vw,16px)}
+
+/* nav */
+header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding-inline:max(5vw,16px)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px;flex-wrap:wrap}
+.logo{font-family:Fraunces,Georgia,serif;font-weight:700;font-size:22px;text-decoration:none}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{text-decoration:none;padding:10px 12px;border-radius:8px;font-weight:500}
+nav a:hover{background:var(--tile)}
+nav a.cta{background:var(--ink);color:var(--bg)}
+
+/* hero */
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:center}
+.hero .lead{font-size:clamp(18px,2vw,21px);color:var(--soft);margin-top:20px}
+.hero .lead b{color:var(--ink);font-weight:600}
+.btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:32px}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:999px;font-weight:600;text-decoration:none;border:2px solid var(--ink)}
+.btn.main{background:var(--red);border-color:var(--red);color:#fff}
+.art{background:var(--tile);border-radius:20px;aspect-ratio:1;display:grid;place-items:center;padding:8%}
+.art svg{width:100%;height:auto}
+@media(max-width:760px){.hero .wrap{grid-template-columns:1fr}.art{max-width:460px;width:100%}}
+
+/* drawings */
+.d{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.f{fill:var(--red);stroke:var(--ink);stroke-width:3;stroke-linejoin:round}
+.k{fill:var(--ink)}
+
+/* gallery */
+.works{border-top:1px solid var(--line)}
+.head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:8px}
+.head p{color:var(--soft)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
+figure{margin:0}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:420px){.grid{grid-template-columns:1fr}}
+figure .art{border-radius:14px;padding:16%}
+figure .art:has(img){padding:0;overflow:hidden}figure .art img{width:100%;height:100%;object-fit:cover}
+figcaption{display:flex;justify-content:space-between;gap:8px;padding:10px 2px 0;font-size:15px}
+figcaption span{color:var(--soft)}
+.note{font-size:13px;color:var(--soft);margin-top:16px}
+
+/* about */
+.about{background:var(--ink);color:var(--bg)}
+.about .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr);gap:clamp(32px,6vw,96px)}
+.about p{font-size:17px}
+.about p.big{font-family:Fraunces,Georgia,serif;font-size:clamp(22px,2.6vw,28px);line-height:1.3}
+.facts{list-style:none;margin:0;padding:0;border-top:1px solid color-mix(in srgb,var(--bg) 25%,transparent)}
+.facts li{display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid color-mix(in srgb,var(--bg) 25%,transparent)}
+.facts li span:first-child{opacity:.65}
+.facts li span:last-child{text-align:end;font-weight:500}
+@media(max-width:760px){.about .wrap{grid-template-columns:1fr}}
+
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:clamp(20px,3vw,40px);margin-top:8px}
+.step{border-top:3px solid var(--ink);padding-top:16px}
+.step b{font-family:Fraunces,Georgia,serif;font-size:44px;color:var(--red);line-height:1}
+.step h3{margin:8px 0}
+.step p{color:var(--soft);margin:0}
+
+/* contact */
+.contact{background:var(--tile)}
+.contact .wrap{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:clamp(32px,6vw,96px)}
+.contact aside p{color:var(--soft)}
+.contact aside dl{margin:24px 0 0}
+.contact aside dt{font-size:14px;color:var(--soft)}
+.contact aside dd{margin:0 0 14px;font-weight:600}
+form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+form .full{grid-column:1/-1}
+label{display:grid;gap:6px;font-weight:500;font-size:15px}
+label small{font-weight:400;color:var(--soft)}
+input,textarea,select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;min-height:48px;width:100%}
+textarea{min-height:140px;resize:vertical}
+input:focus-visible,textarea:focus-visible,select:focus-visible,.btn:focus-visible,nav a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.check{display:flex;gap:12px;align-items:flex-start;font-weight:400;font-size:14px;color:var(--soft)}
+.check input{width:22px;height:22px;min-height:0;margin:2px 0 0;flex:none;accent-color:var(--red)}
+button{font:inherit;font-weight:600;min-height:52px;border:0;border-radius:999px;background:var(--red);color:#fff;padding:0 28px;cursor:pointer;justify-self:start}
+button[disabled]{opacity:.6;cursor:wait}
+#status{font-weight:500;margin:0}
+#status.ok{color:var(--ink)}#status.err{color:var(--red)}
+@media(max-width:860px){.contact .wrap{grid-template-columns:1fr}}
+@media(max-width:520px){form{grid-template-columns:1fr}}
+
+footer{padding:32px max(5vw,16px);border-top:1px solid var(--line);font-size:14px;color:var(--soft)}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+footer nav a{padding:6px 8px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="logo" href="#top">Jonas Berg</a>
+    <nav aria-label="Hauptmenü">
+      <a href="#arbeiten">Arbeiten</a>
+      <a href="#ueber-mich">Über mich</a>
+      <a class="cta" href="#kontakt">Anfrage</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="band hero">
+    <div class="wrap">
+      <div>
+        <h1>Tattoos mit klaren Linien und ruhiger Hand.</h1>
+        <p class="lead">Ich bin <b>Jonas</b>, Tätowierer in <b>Leipzig</b>. Fineline, Blackwork und kleine Traditionals – jedes Motiv zeichne ich individuell für dich.</p>
+        <div class="btns">
+          <a class="btn main" href="#kontakt">Tattoo anfragen</a>
+          <a class="btn" href="#arbeiten">Arbeiten ansehen</a>
+        </div>
+      </div>
+      <div class="art" aria-label="Zeichnung: Rose mit Dolch">
+        <svg viewBox="0 0 200 200" role="img" aria-hidden="true">
+          <!-- dagger -->
+          <path class="d" d="M100 14 L108 40 L108 118 L92 118 L92 40 Z"/>
+          <path class="d" d="M100 22 L100 112"/>
+          <path class="f" d="M70 118 Q100 128 130 118 Q132 126 126 128 Q100 136 74 128 Q68 126 70 118 Z"/>
+          <rect class="d" x="94" y="132" width="12" height="36" rx="4"/>
+          <path class="d" d="M94 142 h12 M94 152 h12 M94 162 h12"/>
+          <circle class="f" cx="100" cy="178" r="8"/>
+          <!-- rose -->
+          <path class="f" d="M100 60 C76 58 64 76 70 94 C76 110 96 114 108 106 C124 96 128 76 116 66 C110 61 104 60 100 60 Z"/>
+          <path class="d" d="M84 80 C88 70 104 68 108 78 C112 88 100 96 92 90 C86 86 92 78 98 82"/>
+          <path class="d" d="M74 96 C82 104 98 106 110 98"/>
+          <!-- leaves -->
+          <path class="d" d="M68 92 C46 86 34 98 30 112 C46 116 62 108 68 92 Z M66 94 L36 110"/>
+          <path class="d" d="M120 92 C142 88 156 100 160 114 C144 118 128 110 120 92 Z M122 94 L154 112"/>
+          <!-- sparks -->
+          <path class="d" d="M40 40 v14 M33 47 h14 M160 44 v10 M155 49 h10 M156 150 v14 M149 157 h14"/>
+          <circle class="k" cx="44" cy="150" r="3"/><circle class="k" cx="150" cy="24" r="3"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="band works" id="arbeiten">
+    <div class="wrap">
+      <div class="head">
+        <h2>Arbeiten</h2>
+        <p>Eine Auswahl aus den letzten Monaten. Mehr gibt es auf Instagram.</p>
+      </div>
+      <div class="grid" id="grid"></div>
+      <p class="note">Platzhalter-Zeichnungen und Beispieltexte – hier kommen später deine eigenen Fotos und Infos hin.</p>
+    </div>
+  </section>
+
+  <section class="band about" id="ueber-mich">
+    <div class="wrap">
+      <div>
+        <h2>Über mich</h2>
+        <p class="big">Aufgewachsen bin ich in einem kleinen Ort im Erzgebirge, gezeichnet habe ich schon immer – erst in Schulhefte, später auf Haut.</p>
+        <p>Nach einer Ausbildung zum Mediengestalter bin ich 2016 nach Leipzig gezogen und habe dort meine Lehre im Tattoo-Studio begonnen. Seitdem arbeite ich am liebsten mit feinen Linien, viel Schwarz und klaren Formen, die auch in zwanzig Jahren noch gut aussehen.</p>
+        <p>Mir ist wichtig, dass du dich wohlfühlst: Wir nehmen uns Zeit für die Beratung, und ich zeichne erst, wenn ich deine Idee wirklich verstanden habe.</p>
+      </div>
+      <ul class="facts">
+        <li><span>Stil</span><span>Fineline, Blackwork, Traditional</span></li>
+        <li><span>Studio</span><span>Leipzig-Plagwitz</span></li>
+        <li><span>Tätowiere seit</span><span>2016</span></li>
+        <li><span>Termine</span><span>nach Absprache</span></li>
+        <li><span>Instagram</span><span><a href="https://instagram.com/">@jonasberg.ink</a></span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="band" id="ablauf">
+    <div class="wrap">
+      <h2>So läuft’s ab</h2>
+      <div class="steps">
+        <div class="step"><b>1</b><h3>Anfrage schicken</h3><p>Erzähl mir kurz von deiner Idee, der Stelle und der ungefähren Größe.</p></div>
+        <div class="step"><b>2</b><h3>Beratung</h3><p>Wir sprechen über Motiv, Platzierung und Preis – kostenlos und unverbindlich.</p></div>
+        <div class="step"><b>3</b><h3>Termin</h3><p>Ich zeichne dein Motiv, du bekommst einen festen Termin im Studio.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band contact" id="kontakt">
+    <div class="wrap">
+      <aside>
+        <h2>Schreib mir</h2>
+        <p>Je genauer du deine Idee beschreibst, desto besser kann ich dir antworten. Ich melde mich in der Regel innerhalb von zwei bis drei Tagen.</p>
+        <dl>
+          <dt>E-Mail</dt><dd>hallo@beispiel.de</dd>
+          <dt>Studio</dt><dd>Musterstraße 1, 04229 Leipzig</dd>
+        </dl>
+      </aside>
+      <form id="form" novalidate>
+        <label>Name<input id="name" name="name" autocomplete="name" required></label>
+        <label>E-Mail<input id="email" name="email" type="email" autocomplete="email" required></label>
+        <label><span>Telefon <small>(optional)</small></span><input id="phone" name="phone" type="tel" autocomplete="tel"></label>
+        <label>Körperstelle und Größe<input id="placement" name="placement" placeholder="z. B. Unterarm, ca. 10 cm"></label>
+        <label class="full">Deine Idee<textarea id="idea" name="idea" required placeholder="Motiv, Stil, farbig oder schwarz, Referenzen …"></textarea></label>
+        <label class="check full"><input id="privacy" name="privacy" type="checkbox" required> <span>Ich bin einverstanden, dass meine Angaben zur Beantwortung meiner Anfrage gespeichert werden. Mehr in der <a href="#datenschutz">Datenschutzerklärung</a>.</span></label>
+        <button id="send" type="submit" class="full">Anfrage senden</button>
+        <p id="status" class="full" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Jonas Berg Tattoo</span>
+    <nav aria-label="Rechtliches">
+      <a href="#impressum" id="impressum">Impressum</a>
+      <a href="#datenschutz" id="datenschutz">Datenschutz</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+{
+  // Gallery: placeholder drawings. Replace each item with { img: "bilder/xyz.jpg", title, style }.
+  const works = [
+    { title: "Schwalbe", style: "Traditional", svg: '<path class="d" d="M30 110 C60 70 100 66 120 84 C140 60 170 56 182 64 C166 72 154 86 146 100 C160 104 172 116 176 132 C156 124 140 122 128 126 C112 140 84 144 60 132 C44 140 28 140 18 134 C28 128 32 120 30 110 Z"/><path class="f" d="M60 132 C84 144 112 140 128 126 C110 120 86 118 66 122 Z"/><circle class="k" cx="62" cy="104" r="3.5"/><path class="d" d="M30 110 L14 104 L28 116"/>' },
+    { title: "Mond", style: "Fineline", svg: '<path class="d" d="M120 30 C80 34 54 66 56 104 C58 144 92 172 132 170 C104 158 86 132 86 100 C86 68 100 44 120 30 Z"/><path class="d" d="M150 60 v16 M142 68 h16 M160 120 v10 M155 125 h10 M120 96 v8 M116 100 h8"/><circle class="k" cx="150" cy="98" r="3"/><circle class="k" cx="40" cy="44" r="3"/><circle class="f" cx="134" cy="146" r="6"/>' },
+    { title: "Schlange", style: "Blackwork", svg: '<path class="d" d="M150 30 C170 50 150 70 120 70 C80 70 50 80 50 104 C50 128 80 134 110 132 C140 130 160 140 160 160 C160 178 130 184 104 176"/><path class="d" d="M134 26 C150 22 166 28 170 40 C160 46 146 44 138 36"/><circle class="k" cx="156" cy="34" r="3"/><path class="f" d="M104 176 L86 168 L92 182 Z"/><path class="d" d="M70 92 l8 8 M90 84 l8 8 M110 78 l6 8 M74 116 l8 -8 M98 124 l8 -8 M124 134 l8 -8"/>' },
+    { title: "Auge", style: "Fineline", svg: '<path class="d" d="M24 100 C60 56 140 56 176 100 C140 144 60 144 24 100 Z"/><circle class="f" cx="100" cy="100" r="26"/><circle class="k" cx="100" cy="100" r="10"/><path class="d" d="M100 40 v-16 M66 48 l-8 -14 M134 48 l8 -14 M100 160 v16 M66 152 l-8 14 M134 152 l8 14"/>' },
+    { title: "Herz", style: "Traditional", svg: '<path class="f" d="M100 168 C60 136 30 112 30 80 C30 56 48 40 68 40 C84 40 94 50 100 62 C106 50 116 40 132 40 C152 40 170 56 170 80 C170 112 140 136 100 168 Z"/><path class="d" d="M20 96 C60 86 140 86 180 96 L176 112 C140 104 60 104 24 112 Z"/><path class="d" d="M58 60 C64 54 72 52 78 54"/>' },
+    { title: "Motte", style: "Blackwork", svg: '<path class="d" d="M100 60 C96 70 96 140 100 156 C104 140 104 70 100 60 Z"/><path class="d" d="M98 74 C70 40 30 44 26 70 C24 92 60 104 96 100 Z"/><path class="d" d="M102 74 C130 40 170 44 174 70 C176 92 140 104 104 100 Z"/><path class="d" d="M96 104 C70 108 48 128 56 148 C66 160 90 140 98 118 Z"/><path class="d" d="M104 104 C130 108 152 128 144 148 C134 160 110 140 102 118 Z"/><circle class="f" cx="58" cy="72" r="9"/><circle class="f" cx="142" cy="72" r="9"/><path class="d" d="M98 60 C92 46 84 40 76 38 M102 60 C108 46 116 40 124 38"/>' }
+  ];
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  document.getElementById("grid").innerHTML = works.map(w => `
+    <figure>
+      <div class="art">${w.img ? `<img src="${esc(w.img)}" alt="${esc(w.title)}" loading="lazy">` : `<svg viewBox="0 0 200 200" aria-hidden="true">${w.svg}</svg>`}</div>
+      <figcaption><b>${esc(w.title)}</b><span>${esc(w.style)}</span></figcaption>
+    </figure>`).join("");
+
+  // Contact form → e-mail via Web3Forms (free). Put your access key here to go live.
+  const ACCESS_KEY = "";
+  const form = document.getElementById("form");
+  const status = document.getElementById("status");
+  const send = document.getElementById("send");
+  const say = (t, cls) => { status.textContent = t; status.className = "full " + cls; };
+
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const bad = [...form.querySelectorAll("[required]")].find(f => f.type === "checkbox" ? !f.checked : !f.value.trim() || !f.checkValidity());
+    if (bad) { say(bad.type === "checkbox" ? "Bitte stimme der Datenverarbeitung zu." : "Bitte fülle Name, eine gültige E-Mail und deine Idee aus.", "err"); bad.focus(); return; }
+    if (!ACCESS_KEY) { say("Vorschau: Das Formular ist noch nicht mit deinem Postfach verbunden – es wurde nichts gesendet.", "err"); return; }
+    send.disabled = true; say("Wird gesendet …", "");
+    try {
+      const data = Object.fromEntries(new FormData(form));
+      const res = await fetch("https://api.web3forms.com/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ access_key: ACCESS_KEY, subject: "Neue Tattoo-Anfrage von " + data.name, from_name: "Website", replyto: data.email, ...data })
+      });
+      const out = await res.json();
+      if (!out.success) throw new Error(out.message);
+      form.reset();
+      say("Danke! Deine Anfrage ist angekommen, ich melde mich bald bei dir.", "ok");
+    } catch (err) {
+      say("Das hat leider nicht geklappt. Schreib mir gern direkt an hallo@beispiel.de.", "err");
+    } finally { send.disabled = false; }
+  });
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
