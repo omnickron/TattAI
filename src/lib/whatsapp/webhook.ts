@@ -76,24 +76,29 @@ function messageText(m: WaMessage): string {
   return `[${m.type ?? "Nachricht"}]`;
 }
 
-/** The customer's latest message reached them as an answer to a first contact / opening message. */
-async function repliesToOpeningMessage(prisma: PrismaClient, leadId: string, inboundId: string) {
+/** The opening messages (which announce the voice memo) reached the customer, and it is not sent yet. */
+async function openingMessagesReached(prisma: PrismaClient, leadId: string, inboundId: string) {
   const inbound = await prisma.message.findUniqueOrThrow({
     where: { id: inboundId },
     select: { sentAt: true },
   });
-  const last = await prisma.message.findFirst({
+  // The last opening message (it announces the memo) must have reached the customer
+  const lastOpening = await prisma.message.findFirst({
     where: {
       leadId,
       direction: "OUTBOUND",
       sentAt: { lte: inbound.sentAt },
-      // Undelivered messages were never seen by the customer
-      NOT: { status: "failed" },
+      outbound: { kind: { in: ["FIRST_CONTACT", "INTRO_MESSAGE"] } },
     },
     orderBy: { sentAt: "desc" },
-    select: { outbound: { select: { kind: true } } },
+    select: { status: true },
   });
-  return last?.outbound?.kind === "FIRST_CONTACT" || last?.outbound?.kind === "INTRO_MESSAGE";
+  if (!lastOpening || lastOpening.status === "failed") return false;
+  // Already sent (automatically or by the team): not twice
+  const memoSent = await prisma.message.count({
+    where: { leadId, direction: "OUTBOUND", voiceMemoId: { not: null } },
+  });
+  return memoSent === 0;
 }
 
 async function handleInbound(prisma: PrismaClient, m: WaMessage, now: Date, push?: PushSender) {
@@ -169,13 +174,13 @@ async function handleInbound(prisma: PrismaClient, m: WaMessage, now: Date, push
   // First reply after the LAST opening message: the configured voice memo follows (worker,
   // before the bot; once per contact). A reply while further opening messages are still to
   // come (e.g. a reaction to the first contact) does not count – the later opening message
-  // announces the memo. Not after a reply to a follow-up, a "Wieder anschreiben" template or
-  // a message from the team – the memo belongs to the opening sequence.
+  // announces the memo. A late reply (e.g. to the follow-up) still gets it, as long as the
+  // announcing opening message was delivered – otherwise the customer never heard of it.
   if (
     !optOut &&
     !lead.whatsappOptOut &&
     !(await waitingForIntroMessages(prisma, lead.id, now)) &&
-    (await repliesToOpeningMessage(prisma, lead.id, messageId))
+    (await openingMessagesReached(prisma, lead.id, messageId))
   )
     await queueFirstReplyVoiceMemo(prisma, lead.id);
 

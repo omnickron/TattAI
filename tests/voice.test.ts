@@ -270,6 +270,35 @@ describe("voice memos", () => {
     expect(await prisma.voiceMemoSend.count()).toBe(0);
   });
 
+  it("still goes out when the customer only replies to the follow-up (announced earlier)", async () => {
+    await memoAfterFirstReply();
+    const l = await lead();
+    await templateSent(l.id, "FIRST_CONTACT", 3000);
+    await templateSent(l.id, "INTRO_MESSAGE", 2000);
+    await templateSent(l.id, "FOLLOW_UP", 30);
+    await processWhatsAppWebhook(prisma, inbound("wamid.f2", "Hab keine Sprachnachricht?"), NOW);
+    expect(await prisma.voiceMemoSend.count()).toBe(1);
+  });
+
+  it("is not planned again once the team sent a voice memo by hand", async () => {
+    const m = await memoAfterFirstReply();
+    const l = await lead();
+    await templateSent(l.id, "FIRST_CONTACT", 3000);
+    await templateSent(l.id, "INTRO_MESSAGE", 2000);
+    await prisma.message.create({
+      data: {
+        leadId: l.id,
+        direction: "OUTBOUND",
+        body: "🎤 Sprachnachricht",
+        status: "read",
+        voiceMemoId: m.id,
+        sentAt: new Date(NOW.getTime() - 60 * 60_000),
+      },
+    });
+    await processWhatsAppWebhook(prisma, inbound("wamid.f3", "Danke!"), NOW);
+    expect(await prisma.voiceMemoSend.count()).toBe(0);
+  });
+
   it("goes out automatically once, after the customer's first reply", async () => {
     const m = await memoAfterFirstReply();
     const l = await lead();
