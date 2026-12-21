@@ -35,7 +35,7 @@ function pageHref(filters: LeadFilters, page: number) {
 export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   const user = await requireUser();
   const filters = parseLeadFilters(await searchParams);
-  const { leads, total, pages, statusCounts, campaigns, manualCount } = await listLeads(
+  const { contacts, total, pages, statusCounts, campaigns, manualCount } = await listLeads(
     user,
     filters,
   );
@@ -145,7 +145,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
         </div>
       </form>
 
-      {leads.length === 0 ? (
+      {contacts.length === 0 ? (
         <EmptyState>
           {hasFilters
             ? "Keine Kontakte für diese Filter gefunden."
@@ -157,59 +157,62 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
         </EmptyState>
       ) : (
         <div className="overflow-hidden rounded-xl border border-line bg-surface">
-          <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)_9rem_8.5rem] gap-4 border-b border-line bg-muted/60 px-4 py-2 text-xs font-medium uppercase tracking-wide text-ink-soft md:grid">
+          <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,2fr)] gap-4 border-b border-line bg-muted/60 px-4 py-2 text-xs font-medium uppercase tracking-wide text-ink-soft md:grid">
             <span>Name</span>
             <span>Telefon</span>
-            <span>Kampagne</span>
-            <span>Status</span>
-            <span className="text-right">Eingang</span>
+            <span>Anfragen</span>
           </div>
           <ul className="divide-y divide-line">
-            {leads.map((lead) => (
-              <li key={lead.id}>
-                <Link
-                  href={`/leads/${lead.id}`}
-                  className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 px-4 py-3 hover:bg-muted/50 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)_9rem_8.5rem] md:items-center md:gap-4"
+            {contacts.map((c) => {
+              const lead = c.latest;
+              return (
+                <li
+                  key={c.contactId}
+                  className="grid gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,2fr)] md:items-start"
                 >
                   <span className="min-w-0">
-                    <span className="block truncate font-medium">{lead.name}</span>
-                    {lead.email && (
-                      <span className="block truncate text-xs text-ink-soft">{lead.email}</span>
+                    <Link
+                      href={`/leads/${lead.id}`}
+                      className="block truncate font-medium hover:underline"
+                    >
+                      {c.name}
+                    </Link>
+                    {c.email && (
+                      <span className="block truncate text-xs text-ink-soft">{c.email}</span>
                     )}
-                  </span>
-                  <span className="justify-self-end md:hidden">
-                    <LeadStatusBadge status={lead.status} />
                   </span>
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums">
                     {formatPhone(lead.phoneE164, lead.phoneRaw)}
                     {!lead.phoneValid && <Badge tone="red">ungültig</Badge>}
-                    {manuallyHandled(lead) && <Badge tone="violet">Manuell betreut</Badge>}
-                    {lead.manualUnreadAt && <Badge tone="red">Neue Nachricht</Badge>}
                     {!lead.whatsappConsent && lead.phoneValid && (
                       <Badge tone="amber">ohne Einwilligung</Badge>
                     )}
                   </span>
-                  <span className="col-span-2 truncate text-sm text-ink-soft md:col-span-1">
-                    {[
-                      lead.campaign.name,
-                      lead.metaPlatform && PLATFORM_LABELS[lead.metaPlatform],
-                      // Same person asked several times (e.g. in other campaigns)
-                      isAdmin &&
-                        (lead.contact?._count.leads ?? 0) > 1 &&
-                        `${lead.contact!._count.leads} Anfragen`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                  <span className="hidden md:block">
-                    <LeadStatusBadge status={lead.status} />
-                  </span>
-                  <span className="col-span-2 text-xs text-ink-soft tabular-nums md:col-span-1 md:text-right md:text-sm">
-                    {formatDateTime(lead.createdAt)}
-                  </span>
-                </Link>
-              </li>
-            ))}
+                  <ul className="space-y-1">
+                    {c.inquiries.map((i) => (
+                      <li key={i.id}>
+                        <Link
+                          href={`/leads/${i.id}`}
+                          className="-mx-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-1 text-sm hover:bg-muted/60"
+                        >
+                          <span className="min-w-0 truncate">
+                            {[i.campaign.name, i.metaPlatform && PLATFORM_LABELS[i.metaPlatform]]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                          <LeadStatusBadge status={i.status} />
+                          {manuallyHandled(i) && <Badge tone="violet">Manuell betreut</Badge>}
+                          {i.manualUnreadAt && <Badge tone="red">Neue Nachricht</Badge>}
+                          <span className="ml-auto text-xs text-ink-soft tabular-nums">
+                            {formatDateTime(i.createdAt)}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
