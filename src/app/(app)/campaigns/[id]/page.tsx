@@ -32,7 +32,9 @@ import {
   updateCampaignAction,
 } from "../actions";
 import { BotTab } from "./bot-tab";
+import { CallsTab } from "./calls-tab";
 import { FairnessTab } from "./fairness-tab";
+import { LeadsTab } from "./leads-tab";
 import { MessagesTab } from "./messages-tab";
 import { CAMPAIGN_TABS, CampaignTabs, DIRECT_TABS, type CampaignTab } from "./tabs";
 
@@ -79,13 +81,27 @@ export default async function CampaignPage({ params, searchParams }: PageProps<"
         }
         actions={
           <ButtonLink href={`/leads?campaign=${campaign.id}`} variant="secondary">
-            Kontakte dieser Kampagne
+            Gebuchte Kontakte
           </ButtonLink>
         }
       />
       <CampaignTabs id={campaign.id} active={tab} tabs={tabs}>
         {tab === "uebersicht" && (
           <Overview campaignId={campaign.id} from={str("from")} to={str("to")} />
+        )}
+        {tab === "leads" && (
+          <LeadsTab
+            campaignId={campaign.id}
+            params={{
+              q: str("q"),
+              status: str("status"),
+              manuell: str("manuell"),
+              page: str("page"),
+            }}
+          />
+        )}
+        {tab === "anrufliste" && (
+          <CallsTab campaignId={campaign.id} reasonParam={str("grund")} booked={str("gebucht")} />
         )}
         {tab === "nachrichten" && <MessagesTab campaignId={campaign.id} />}
         {tab === "bot" && <BotTab campaign={campaign} />}

@@ -62,6 +62,14 @@ function customersWhere(user: CurrentUser): Prisma.LeadWhereInput {
   };
 }
 
+/**
+ * The main contact list only shows people who booked something: any of their inquiries has a
+ * consultation (incl. walk-in tattoo appointments). Plain inquiries live in their campaign.
+ */
+export const bookedContactWhere: Prisma.LeadWhereInput = {
+  contact: { leads: { some: { consultations: { some: {} } } } },
+};
+
 const inquirySelect = {
   id: true,
   name: true,
@@ -98,7 +106,7 @@ export interface ContactRow {
  * inquiries matches the filters; the row then shows all their inquiries the user may see.
  */
 export async function listLeads(user: CurrentUser, filters: LeadFilters) {
-  const scope = leadScope(user);
+  const scope: Prisma.LeadWhereInput = { AND: [leadScope(user), bookedContactWhere] };
   const where: Prisma.LeadWhereInput = {
     AND: [
       scope,
@@ -129,8 +137,9 @@ export async function listLeads(user: CurrentUser, filters: LeadFilters) {
     prisma.lead.count({ where: { AND: [scope, manuallyHandledWhere] } }),
   ]);
   const ids = page.map((p) => p.contactId!).filter(Boolean);
+  // All inquiries of the listed people (also the ones without a booking)
   const inquiries = await prisma.lead.findMany({
-    where: { AND: [scope, { contactId: { in: ids } }] },
+    where: { AND: [leadScope(user), { contactId: { in: ids } }] },
     orderBy: { createdAt: "desc" },
     select: inquirySelect,
   });
@@ -165,6 +174,51 @@ export async function listLeads(user: CurrentUser, filters: LeadFilters) {
         count: campaigns.find((x) => x.campaignId === c.id)?._count._all ?? 0,
       }))
       .filter((c) => c.count > 0 || c.id === DIRECT_CAMPAIGN_ID),
+  };
+}
+
+export interface CampaignLeadFilters {
+  q?: string;
+  status?: LeadStatus;
+  manual?: boolean;
+  page: number;
+}
+
+/** Leads tab of a campaign: every inquiry of the campaign, one row each, newest first. */
+export async function listCampaignInquiries(
+  user: CurrentUser,
+  campaignId: string,
+  filters: CampaignLeadFilters,
+) {
+  const base: Prisma.LeadWhereInput = { AND: [leadScope(user), { campaignId }] };
+  const where: Prisma.LeadWhereInput = {
+    AND: [
+      base,
+      filters.status ? { status: filters.status } : {},
+      filters.q ? searchWhere(filters.q) : {},
+      filters.manual ? manuallyHandledWhere : {},
+    ],
+  };
+  const [inquiries, total, statusCounts, manualCount] = await Promise.all([
+    prisma.lead.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (filters.page - 1) * LEADS_PAGE_SIZE,
+      take: LEADS_PAGE_SIZE,
+      select: { ...inquirySelect, _count: { select: { consultations: true } } },
+    }),
+    prisma.lead.count({ where }),
+    prisma.lead.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
+    prisma.lead.count({ where: { AND: [base, manuallyHandledWhere] } }),
+  ]);
+  return {
+    inquiries,
+    total,
+    manualCount,
+    pages: Math.max(1, Math.ceil(total / LEADS_PAGE_SIZE)),
+    statusCounts: Object.fromEntries(statusCounts.map((s) => [s.status, s._count._all])) as Partial<
+      Record<LeadStatus, number>
+    >,
   };
 }
 

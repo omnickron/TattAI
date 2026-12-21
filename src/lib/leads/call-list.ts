@@ -136,11 +136,17 @@ export function priorityLevel(p: number): { label: string; tone: "red" | "amber"
   return { label: "Niedrig", tone: "gray" };
 }
 
-export async function loadCallList(prisma: PrismaClient, now = new Date()) {
+export async function loadCallList(
+  prisma: PrismaClient,
+  now = new Date(),
+  opts: { campaignId?: string } = {},
+) {
   const since = new Date(now.getTime() - CALL_LIST_MAX_AGE_DAYS * DAY);
   const leads = await prisma.lead.findMany({
     where: {
       isTest: false,
+      // Shown per campaign (decision of 21.12.2026)
+      ...(opts.campaignId ? { campaignId: opts.campaignId } : {}),
       whatsappOptOut: false,
       phoneValid: true,
       phoneE164: { not: null },

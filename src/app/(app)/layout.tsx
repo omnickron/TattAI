@@ -79,7 +79,6 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         },
         { href: "/chats", label: "Chats", icon: "whatsapp", badge: manualUnread },
         { href: "/leads", label: "Kontakte", icon: "leads" },
-        ...(isAdmin ? [{ href: "/admin/calls", label: "Anrufliste", icon: "phone" as const }] : []),
         ...(user.tattooerProfile
           ? [{ href: "/availability", label: "Verfügbarkeit", icon: "availability" as const }]
           : []),
@@ -197,7 +196,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       />
       <PullToRefresh />
       <div className="lg:pl-60 print:pl-0">
-        <main className="mx-auto max-w-6xl px-4 py-6 pb-16 sm:px-6 lg:px-8 lg:py-8 print:max-w-none print:p-0">
+        <main className="mx-auto max-w-6xl has-[[data-flush]]:mx-0 has-[[data-flush]]:max-w-none px-4 py-6 pb-16 sm:px-6 lg:px-8 lg:py-8 print:max-w-none print:p-0">
           {children}
         </main>
       </div>

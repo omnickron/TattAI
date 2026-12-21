@@ -264,7 +264,7 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
             : "Erinnerungen vor und Nachrichten nach der Beratung für Leads dieser Kampagne."
         }
       >
-        <Card>
+        <Card className="lg:col-span-2">
           <CardTitle>Erinnerungen vor dem Termin</CardTitle>
           {reminders.length === 0 ? (
             <p className="mb-3 text-sm text-ink-soft">Keine Erinnerungen eingerichtet.</p>

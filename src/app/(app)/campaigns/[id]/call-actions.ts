@@ -32,7 +32,7 @@ export async function recordCallAction(
     result,
     note: String(formData.get("note") ?? ""),
   });
-  revalidatePath("/admin/calls");
+  revalidatePath("/campaigns", "layout");
   revalidatePath(`/leads/${leadId}`);
   return {
     ok: true,
@@ -114,10 +114,13 @@ export async function bookFromCallAction(
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/calendar");
   // The customer leaves the list (upcoming consultation): confirm at the top of the page
-  const name = (await prisma.lead.findUnique({ where: { id: leadId }, select: { name: true } }))
-    ?.name;
+  const booked_lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: { name: true, campaignId: true },
+  });
+  const name = booked_lead?.name;
   redirect(
-    `/admin/calls?gebucht=${encodeURIComponent(
+    `/campaigns/${booked_lead?.campaignId ?? ""}?tab=anrufliste&gebucht=${encodeURIComponent(
       `${name ?? "Kunde"}: Beratung am ${slotLabel.format(booked.startsAt)} Uhr bei ${who?.user.name ?? "?"}`,
     )}`,
   );
