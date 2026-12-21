@@ -65,6 +65,7 @@ export async function copyCampaign(
         firstContactTemplateId: src.firstContactTemplateId,
         firstReplyVoiceMemoId: src.firstReplyVoiceMemoId,
         botNotes: src.botNotes,
+        botEnabled: src.botEnabled,
         fairnessWindowDays: src.fairnessWindowDays,
       },
     });
@@ -126,6 +127,14 @@ export async function updateBotNotes(prisma: Db, id: string, notes: string) {
   await metaCampaign(prisma, id);
   const botNotes = notes.trim().slice(0, 6000) || null;
   return prisma.campaign.update({ where: { id }, data: { botNotes } });
+}
+
+/** Bot on/off for a whole campaign (off: every customer reply is handed over to the team). */
+export async function setCampaignBot(prisma: PrismaClient, id: string, enabled: boolean) {
+  const campaign = await prisma.campaign.findUnique({ where: { id }, select: { kind: true } });
+  if (!campaign || campaign.kind !== "META")
+    throw new CampaignError("Der Bot lässt sich nur für Meta-Kampagnen schalten.");
+  return prisma.campaign.update({ where: { id }, data: { botEnabled: enabled } });
 }
 
 export async function updateCampaign(

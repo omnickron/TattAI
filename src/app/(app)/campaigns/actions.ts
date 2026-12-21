@@ -11,6 +11,7 @@ import {
   copyCampaign,
   createCampaign,
   removeForm,
+  setCampaignBot,
   setFallbackCampaign,
   updateBotNotes,
   updateCampaign,
@@ -66,6 +67,19 @@ export async function updateCampaignBotNotes(
   return run(async () => {
     await updateBotNotes(prisma, id, String(formData.get("botNotes") ?? ""));
     return done("Gespeichert. Der Bot nutzt das Zusatzwissen ab der nächsten Antwort.", id);
+  });
+}
+
+export async function setCampaignBotAction(id: string, enabled: boolean): Promise<ActionState> {
+  await requireAdmin();
+  return run(async () => {
+    await setCampaignBot(prisma, id, enabled);
+    return done(
+      enabled
+        ? "Bot ist für diese Kampagne wieder an."
+        : "Bot ist aus. Antworten von Kunden gehen ab jetzt direkt an euch.",
+      id,
+    );
   });
 }
 

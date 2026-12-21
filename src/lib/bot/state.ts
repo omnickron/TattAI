@@ -11,7 +11,8 @@ export type BotDisabledReason =
   | "CUSTOMER_MESSAGE"
   | "BOOKED"
   | "NO_CAMPAIGN"
-  | "KNOWN_CUSTOMER";
+  | "KNOWN_CUSTOMER"
+  | "CAMPAIGN_BOT_OFF";
 
 export const BOT_REASON_LABELS: Record<BotDisabledReason, string> = {
   HUMAN_TAKEOVER: "Chat von einem Menschen übernommen",
@@ -21,6 +22,7 @@ export const BOT_REASON_LABELS: Record<BotDisabledReason, string> = {
   BOOKED: "Termin gebucht – ab jetzt betreut das Team den Chat",
   NO_CAMPAIGN: "Ohne Kampagne – der Bot ist nur für Kampagnen-Anfragen da",
   KNOWN_CUSTOMER: "Bestandskunde hat erneut angefragt – bitte selbst klären",
+  CAMPAIGN_BOT_OFF: "Bot ist für diese Kampagne ausgeschaltet",
 };
 
 /**
@@ -29,7 +31,7 @@ export const BOT_REASON_LABELS: Record<BotDisabledReason, string> = {
  * broadcasts/automations (always customers) are never handled by the bot.
  */
 export const botAllowedWhere = {
-  campaign: { kind: "META" },
+  campaign: { kind: "META", botEnabled: true },
   consultations: { none: {} },
 } satisfies Prisma.LeadWhereInput;
 
@@ -44,11 +46,15 @@ export async function botNotAllowedReason(
 ): Promise<BotDisabledReason | null> {
   const lead = await db.lead.findUnique({
     where: { id: leadId },
-    select: { campaign: { select: { kind: true } }, _count: { select: { consultations: true } } },
+    select: {
+      campaign: { select: { kind: true, botEnabled: true } },
+      _count: { select: { consultations: true } },
+    },
   });
   if (!lead) return null;
   if (lead.campaign.kind !== "META") return "NO_CAMPAIGN";
   if (lead._count.consultations > 0) return "BOOKED";
+  if (!lead.campaign.botEnabled) return "CAMPAIGN_BOT_OFF";
   return null;
 }
 

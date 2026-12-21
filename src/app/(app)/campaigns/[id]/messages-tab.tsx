@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
-import { Button, Card, CardTitle, Field, Input, Select } from "@/components/ui";
+import { Button, Field, Input, Select } from "@/components/ui";
 import { DIRECT_CAMPAIGN_ID } from "@/lib/campaigns/campaigns";
 import { prisma } from "@/lib/db";
 import { AFTER_CONDITION_LABELS, SESSION_CONDITIONS } from "@/lib/whatsapp/labels";
@@ -49,6 +49,24 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
   const direct = campaign.id === DIRECT_CAMPAIGN_ID;
   const firstTemplate = templates.find((t) => t.id === campaign.firstContactTemplateId);
   const pausedNote = campaign.status !== "ACTIVE" && !direct;
+  const memo = memos.find((m) => m.id === campaign.firstReplyVoiceMemoId);
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const openingSummary = [
+    firstTemplate ? `Vorlage „${firstTemplate.name}“` : "Kein Erstkontakt eingestellt",
+    memo ? `Sprachnachricht „${memo.name}“` : "keine Sprachnachricht",
+  ].join(" · ");
+  const introSummary = introSteps.length
+    ? count(introSteps.length, "weitere Nachricht", "weitere Nachrichten")
+    : "Keine weiteren Erstnachrichten";
+  const followUpSummary = steps.length
+    ? `${count(steps.length, "Schritt", "Schritte")}: nach ${steps.map((s) => `${s.delayHours} Std.`).join(", ")}`
+    : "Kein Nachfassen";
+  const reminderSummary = reminders.length
+    ? `${reminders.map((r) => `${r.hoursBefore} Std.`).join(", ")} vorher`
+    : "Keine Erinnerungen";
+  const afterSummary = afterRules.length
+    ? count(afterRules.length, "Nachricht", "Nachrichten")
+    : "Keine Nachrichten nach dem Termin";
 
   return (
     <>
@@ -76,8 +94,7 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
           title="Ablauf nach dem Lead-Formular"
           description="Welche Nachrichten ein neuer Lead dieser Kampagne bekommt – und wann der Bot übernimmt."
         >
-          <Card className="lg:col-span-2">
-            <CardTitle>1. Erstkontakt und Sprachnachricht</CardTitle>
+          <CollapsibleCard title="1. Erstkontakt und Sprachnachricht" summary={openingSummary}>
             <ActionForm
               action={updateCampaignOpening.bind(null, campaignId)}
               className="grid items-start gap-3 *:mt-0! sm:grid-cols-2"
@@ -127,10 +144,9 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
                 <Button type="submit">Speichern</Button>
               </div>
             </ActionForm>
-          </Card>
+          </CollapsibleCard>
 
-          <Card>
-            <CardTitle>2. Weitere Erstnachrichten</CardTitle>
+          <CollapsibleCard title="2. Weitere Erstnachrichten" summary={introSummary}>
             <p className="mb-3 text-sm text-ink-soft">
               Nach dem Erstkontakt (Nachricht 1) gehen diese Nachrichten nacheinander raus – je nach
               Einstellung zur nächsten Sendezeit oder direkt nach der Wartezeit (dann gilt die
@@ -197,10 +213,9 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
                 </Button>
               </div>
             </ActionForm>
-          </Card>
+          </CollapsibleCard>
 
-          <Card>
-            <CardTitle>3. Nachfassen ohne Antwort</CardTitle>
+          <CollapsibleCard title="3. Nachfassen ohne Antwort" summary={followUpSummary}>
             {steps.length === 0 ? (
               <p className="mb-3 text-sm text-ink-soft">Kein Nachfassen eingerichtet.</p>
             ) : (
@@ -252,7 +267,7 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
                 </Button>
               </div>
             </ActionForm>
-          </Card>
+          </CollapsibleCard>
         </Section>
       )}
 
@@ -264,8 +279,7 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
             : "Erinnerungen vor und Nachrichten nach der Beratung für Leads dieser Kampagne."
         }
       >
-        <Card className="lg:col-span-2">
-          <CardTitle>Erinnerungen vor dem Termin</CardTitle>
+        <CollapsibleCard title="Erinnerungen vor dem Termin" summary={reminderSummary}>
           {reminders.length === 0 ? (
             <p className="mb-3 text-sm text-ink-soft">Keine Erinnerungen eingerichtet.</p>
           ) : (
@@ -351,10 +365,9 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
               </Button>
             </div>
           </ActionForm>
-        </Card>
+        </CollapsibleCard>
 
-        <Card className="lg:col-span-2">
-          <CardTitle>Nach dem Termin</CardTitle>
+        <CollapsibleCard title="Nach dem Termin" summary={afterSummary}>
           {afterRules.length === 0 ? (
             <p className="mb-3 text-sm text-ink-soft">
               Keine Nachrichten nach dem Termin eingerichtet.
@@ -391,9 +404,42 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
             action={addAfterRule.bind(null, campaignId)}
             templates={byPurpose("AFTER_CONSULTATION").map((t) => ({ id: t.id, name: t.name }))}
           />
-        </Card>
+        </CollapsibleCard>
       </Section>
     </>
+  );
+}
+
+/**
+ * Card that starts folded: title and a one-line summary; the settings open with the switch.
+ * Native <details>, so it keeps its open state across server action refreshes.
+ */
+function CollapsibleCard({
+  title,
+  summary,
+  children,
+}: {
+  title: string;
+  summary: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <details className="group min-w-0 rounded-xl border border-line bg-surface">
+      <summary className="flex cursor-pointer list-none items-center gap-3 p-4 sm:px-5 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-ink">{title}</span>
+          <span className="block truncate text-sm text-ink-soft">{summary}</span>
+        </span>
+        <span className="hidden text-xs text-ink-soft sm:inline">Einstellungen</span>
+        <span
+          aria-hidden
+          className="relative h-6 w-10 shrink-0 rounded-full bg-line transition-colors group-open:bg-ink"
+        >
+          <span className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-surface shadow transition-transform group-open:translate-x-4" />
+        </span>
+      </summary>
+      <div className="border-t border-line p-4 sm:p-5">{children}</div>
+    </details>
   );
 }
 
@@ -411,7 +457,7 @@ function Section({
     <section className="mb-10">
       <h2 className="text-lg font-semibold">{title}</h2>
       <p className="mb-3 text-sm text-ink-soft">{description}</p>
-      <div className="grid gap-4 lg:grid-cols-2">{children}</div>
+      <div className="space-y-3">{children}</div>
     </section>
   );
 }

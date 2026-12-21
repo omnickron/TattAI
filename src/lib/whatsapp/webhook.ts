@@ -8,9 +8,20 @@ import type { PushSender } from "../push";
 import { statusAfterOptOut } from "../leads/opt-out";
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-import { botActiveFor, enqueueBotEvent, isBotAllowed, isBotGloballyEnabled } from "../bot/state";
+import { handOverChat } from "../bot/handover";
+import {
+  botActiveFor,
+  botNotAllowedReason,
+  enqueueBotEvent,
+  isBotAllowed,
+  isBotGloballyEnabled,
+} from "../bot/state";
+
 import { classifyError } from "./client";
 import { cancelQueued, isOptOut, pauseSending, waitingForIntroMessages } from "./messaging";
+
+export const CAMPAIGN_BOT_OFF_REASON =
+  "Kunde hat geantwortet – der Bot ist in dieser Kampagne aus, bitte selbst antworten.";
 
 export const WHATSAPP_PROVIDER = "whatsapp";
 
@@ -210,8 +221,18 @@ async function handleInbound(prisma: PrismaClient, m: WaMessage, now: Date, push
     attachmentIds.push(created.id);
   }
 
-  // Forward to the chatbot only while it is active in this chat.
+  // Bot switched off for the whole campaign: the first reply goes straight to the team
+  // (handover with push); later messages arrive as "handled by hand" messages.
   if (
+    lead.botEnabled &&
+    !lead.whatsappOptOut &&
+    !optOut &&
+    (await botNotAllowedReason(prisma, lead.id)) === "CAMPAIGN_BOT_OFF"
+  ) {
+    await handOverChat({ prisma, push }, lead.id, CAMPAIGN_BOT_OFF_REASON, now);
+  }
+  // Forward to the chatbot only while it is active in this chat.
+  else if (
     botActiveFor(
       { botEnabled: lead.botEnabled, whatsappOptOut: lead.whatsappOptOut || optOut },
       await isBotGloballyEnabled(prisma),

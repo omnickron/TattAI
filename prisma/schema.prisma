@@ -179,6 +179,8 @@ model Campaign {
   firstReplyVoiceMemo    VoiceMemo?        @relation(fields: [firstReplyVoiceMemoId], references: [id], onDelete: SetNull)
   // Extra knowledge for the bot in chats of this campaign (on top of the studio knowledge)
   botNotes               String?
+  // false: the bot never answers in this campaign; every customer reply goes to the team
+  botEnabled             Boolean           @default(true)
   // Fairness: evaluation window; only consultations of this campaign count
   fairnessWindowDays     Int               @default(28)
 
