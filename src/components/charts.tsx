@@ -63,7 +63,10 @@ export function ColumnChart({
           </ol>
           <div className="mt-1 flex gap-[2px]" aria-hidden>
             {data.map((d, i) => (
-              <span key={d.key} className="flex-1 truncate text-center text-[10px] text-ink-soft">
+              <span
+                key={d.key}
+                className="min-w-0 flex-1 overflow-visible text-center text-[10px] whitespace-nowrap text-ink-soft"
+              >
                 {i % every === 0 ? d.label : ""}
               </span>
             ))}

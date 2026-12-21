@@ -19,6 +19,7 @@ import { formatEuro } from "@/lib/outcomes/money";
 import { loadConsultationStats } from "@/lib/reports/consultations";
 import { loadReport } from "@/lib/reports/load";
 import { periodPresets as presets } from "@/lib/reports/presets";
+import { loadUpcomingRevenue, type UpcomingRevenue } from "@/lib/reports/upcoming";
 import { StatTile as Tile } from "@/components/stat-tile";
 import { ConsultationAnalysis } from "./consultation-analysis";
 import { rate, type Metrics } from "@/lib/reports/report";
@@ -116,9 +117,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin/
   const campaign = str("campaign") || null;
   const tattooerId = str("tattooer") || null;
 
-  const [report, consultationStats, campaigns, tattooers] = await Promise.all([
+  const [report, consultationStats, upcoming, campaigns, tattooers] = await Promise.all([
     loadReport(prisma, { from, to, campaign, tattooerId, now, timeZone: APP_TIMEZONE }),
     loadConsultationStats(prisma, { from, to, campaign, tattooerId, now, timeZone: APP_TIMEZONE }),
+    loadUpcomingRevenue(prisma, { now, campaign, tattooerId, timeZone: APP_TIMEZONE }),
     prisma.campaign.findMany({
       orderBy: [{ kind: "asc" }, { createdAt: "desc" }],
       select: { id: true, name: true, kind: true },
@@ -260,6 +262,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin/
         </p>
       )}
 
+      <UpcomingRevenueCard data={upcoming} />
+
       <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <Card>
           <CardTitle>Vom Lead zum Tattoo</CardTitle>
@@ -357,5 +361,130 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin/
         </Card>
       </div>
     </>
+  );
+}
+
+/** ISO calendar week of a local date (YYYY-MM-DD). */
+function isoWeek(localDate: string) {
+  const [y, m, d] = localDate.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
+  const yearStart = Date.UTC(date.getUTCFullYear(), 0, 1);
+  return Math.ceil(((date.getTime() - yearStart) / 86_400_000 + 1) / 7);
+}
+
+const dayMonth = (localDate: string) => `${localDate.slice(8, 10)}.${localDate.slice(5, 7)}.`;
+
+/** Planned revenue still to come, by week of the session (independent of the lead period). */
+function UpcomingRevenueCard({ data }: { data: UpcomingRevenue }) {
+  const { weeks, later, total } = data;
+  const rows = [
+    ...weeks.map((w, i) => ({
+      key: w.week,
+      label: (
+        <span>
+          {i === 0 ? "Diese Woche" : i === 1 ? "Nächste Woche" : `KW ${isoWeek(w.week)}`}
+          <span className="block text-xs text-ink-soft">
+            {dayMonth(w.week)} – {dayMonth(addDays(w.week, 6))}
+            {i < 2 && ` · KW ${isoWeek(w.week)}`}
+          </span>
+        </span>
+      ),
+      ...w,
+    })),
+    ...(later.sessions > 0
+      ? [
+          {
+            key: "later",
+            label: (
+              <span>
+                Später
+                <span className="block text-xs text-ink-soft">
+                  ab {dayMonth(addDays(weeks[weeks.length - 1].week, 7))}
+                </span>
+              </span>
+            ),
+            ...later,
+          },
+        ]
+      : []),
+  ];
+  return (
+    <Card className="mb-4">
+      <CardTitle>Geplanter Umsatz – was noch kommt</CardTitle>
+      <p className="-mt-1 mb-4 text-sm text-ink-soft">
+        Offene Tattoo-Sitzungen ab heute mit ihrem geplanten Preis, nach Woche der Sitzung.
+        Unabhängig vom Zeitraum oben; Kampagne und Tätowierer gelten.
+      </p>
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tile label="Geplant gesamt" value={formatEuro(total.plannedCents, true)} />
+        <Tile label="Sitzungen" value={total.sessions} />
+        <Tile
+          label="Anzahlungen erhalten"
+          value={formatEuro(total.depositCents, true)}
+          sub="für diese Sitzungen"
+        />
+        <Tile
+          label="Ohne Preis"
+          value={total.missingPrice}
+          sub="Sitzungen – zählen noch mit 0 €"
+          tone={total.missingPrice > 0 ? "warn" : undefined}
+        />
+      </div>
+      {total.sessions === 0 ? (
+        <p className="text-sm text-ink-soft">Keine geplanten Tattoo-Sitzungen.</p>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+          <ColumnChart
+            title="Geplanter Umsatz pro Woche"
+            data={weeks.map((w) => ({
+              key: w.week,
+              label: dayMonth(w.week),
+              tooltip: `KW ${isoWeek(w.week)} (ab ${dayMonth(w.week)})`,
+              value: w.plannedCents,
+            }))}
+            format={(v) => formatEuro(v, true)}
+            emptyLabel="In den nächsten Wochen nichts geplant"
+          />
+          <div>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-soft">
+                  <th className="py-2 pr-2 font-medium">Woche</th>
+                  <th className="px-2 py-2 text-right font-medium">Sitzungen</th>
+                  <th className="hidden px-2 py-2 text-right font-medium sm:table-cell">
+                    Anzahlung
+                  </th>
+                  <th className="py-2 pl-2 text-right font-medium">Geplant</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {rows
+                  .filter((r) => r.sessions > 0)
+                  .map((r) => (
+                    <tr key={r.key}>
+                      <td className="py-2 pr-2">{r.label}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {r.sessions}
+                        {r.missingPrice > 0 && (
+                          <span className="block text-xs text-amber-700 dark:text-amber-400">
+                            {r.missingPrice} ohne Preis
+                          </span>
+                        )}
+                      </td>
+                      <td className="hidden px-2 py-2 text-right tabular-nums sm:table-cell">
+                        {r.depositCents ? formatEuro(r.depositCents, true) : "–"}
+                      </td>
+                      <td className="py-2 pl-2 text-right font-medium tabular-nums">
+                        {formatEuro(r.plannedCents, true)}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
