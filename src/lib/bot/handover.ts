@@ -43,7 +43,7 @@ export async function handOverChat(
   await pushToUsers(prisma, deps.push, recipients, {
     title: `${lead.name} braucht euch`,
     body: reason.slice(0, 140),
-    url: `/leads/${leadId}`,
+    url: `/leads/${leadId}?tab=kontakt#chat`,
     tag: `handover-${leadId}`,
   });
 }

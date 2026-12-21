@@ -298,7 +298,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
             {data.manualUnread.map((l) => (
               <li key={l.id}>
                 <Link
-                  href={`/leads/${l.id}#chat`}
+                  href={`/leads/${l.id}?tab=kontakt#chat`}
                   className="flex min-w-0 items-center gap-3 rounded-lg bg-surface p-3 hover:bg-muted"
                 >
                   <Initials name={l.name} />
@@ -623,7 +623,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
               return (
                 <li key={l.id}>
                   <Link
-                    href={`/leads/${l.id}#chat`}
+                    href={`/leads/${l.id}?tab=kontakt#chat`}
                     className="flex gap-3 rounded-lg px-1 py-3 hover:bg-muted/60"
                   >
                     <Initials name={l.name} />

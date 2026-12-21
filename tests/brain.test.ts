@@ -700,7 +700,10 @@ describe("safety nets", () => {
     expect(push.sent).toEqual([
       {
         endpoint: "https://push.test/alex-phone",
-        payload: expect.objectContaining({ body: "Frage zur Anzahlung", url: `/leads/${leadId}` }),
+        payload: expect.objectContaining({
+          body: "Frage zur Anzahlung",
+          url: `/leads/${leadId}?tab=kontakt#chat`,
+        }),
       },
     ]);
     expect(await prisma.pushSubscription.count({ where: { userId: alex.id } })).toBe(1);

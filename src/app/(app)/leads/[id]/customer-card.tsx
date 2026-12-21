@@ -46,14 +46,7 @@ export async function CustomerCard({
   contactId: string;
   currentLeadId: string;
 }) {
-  const [card, tattooers] = await Promise.all([
-    loadCustomerCard(prisma, user, contactId),
-    prisma.tattooerProfile.findMany({
-      where: { user: { active: true } },
-      select: { id: true, user: { select: { name: true } } },
-      orderBy: { user: { name: "asc" } },
-    }),
-  ]);
+  const card = await loadCustomerCard(prisma, user, contactId);
   if (!card) return null;
   const { contact } = card;
   const groups = user.role === "ADMIN" ? await contactGroups(contact.id) : null;
@@ -185,94 +178,104 @@ export async function CustomerCard({
         )}
       </section>
 
-      <section className="mb-4">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">Fotos</h3>
-          <PhotoUploader contactId={contact.id} />
-        </div>
-        {card.photos.length === 0 ? (
-          <p className="text-sm text-ink-soft">
-            Noch keine Fotos. Referenzbilder aus dem Chat erscheinen hier automatisch.
-          </p>
-        ) : (
-          <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-            {card.photos.map((p) => (
-              <li key={p.id} className="group relative">
-                <a href={p.src} target="_blank" rel="noreferrer">
-                  {/* Private files from an authorised route; next/image would cache them */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={p.src}
-                    alt={p.caption ?? (p.own ? "Foto" : "Referenzbild aus dem Chat")}
-                    className="aspect-square w-full rounded-lg border border-line object-cover"
-                    loading="lazy"
-                  />
-                </a>
-                <span className="mt-0.5 block truncate text-[11px] text-ink-soft">
-                  {p.caption || (p.own ? "Foto" : "aus dem Chat")} · {formatDate(p.at)}
-                </span>
-                {p.own && (
-                  <span className="absolute right-1 top-1">
-                    <ActionButton
-                      action={deleteContactPhotoAction.bind(null, p.id)}
-                      variant="danger"
-                      confirm="Foto löschen?"
-                    >
-                      ✕
-                    </ActionButton>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {groups && (
-        <section className="mb-4">
+      {groups && groups.member.length > 0 && (
+        <section>
           <h3 className="mb-2 text-sm font-semibold">Gruppen</h3>
-          <div className="flex flex-wrap items-center gap-2">
-            {groups.member.length === 0 && (
-              <span className="text-sm text-ink-soft">In keiner Gruppe.</span>
-            )}
+          <div className="flex flex-wrap gap-2">
             {groups.member.map((g) => (
-              <span key={g.id} className="inline-flex items-center gap-1">
-                <Link href={`/messages/groups/${g.id}`}>
-                  <Badge tone={g.automatic ? "blue" : "gray"}>{g.name}</Badge>
-                </Link>
-                {!g.automatic && (
-                  <ActionButton action={removeFromGroup.bind(null, g.id, contact.id)}>
-                    ✕
-                  </ActionButton>
-                )}
-              </span>
+              <Link key={g.id} href={`/messages/groups/${g.id}`}>
+                <Badge tone={g.automatic ? "blue" : "gray"}>{g.name}</Badge>
+              </Link>
             ))}
           </div>
-          {groups.addable.length > 0 && (
-            <ActionForm action={addToGroup.bind(null, contact.id)} className="mt-2">
-              <div className="flex gap-2">
-                <Select name="groupId" aria-label="Gruppe" defaultValue="" required>
-                  <option value="" disabled>
-                    Zu Gruppe hinzufügen …
-                  </option>
-                  {groups.addable.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </Select>
-                <Button type="submit" variant="secondary">
-                  Hinzufügen
-                </Button>
-              </div>
-            </ActionForm>
-          )}
         </section>
       )}
+    </Card>
+  );
+}
 
+/** Photos of the person: own uploads and reference images from the chat. */
+export async function CustomerPhotos({
+  user,
+  contactId,
+}: {
+  user: CurrentUser;
+  contactId: string;
+}) {
+  const card = await loadCustomerCard(prisma, user, contactId);
+  if (!card) return null;
+  const { contact } = card;
+  return (
+    <Card>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="font-semibold">Fotos</h2>
+        <PhotoUploader contactId={contact.id} />
+      </div>
+      {card.photos.length === 0 ? (
+        <p className="text-sm text-ink-soft">
+          Noch keine Fotos. Referenzbilder aus dem Chat erscheinen hier automatisch.
+        </p>
+      ) : (
+        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+          {card.photos.map((p) => (
+            <li key={p.id} className="group relative">
+              <a href={p.src} target="_blank" rel="noreferrer">
+                {/* Private files from an authorised route; next/image would cache them */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={p.src}
+                  alt={p.caption ?? (p.own ? "Foto" : "Referenzbild aus dem Chat")}
+                  className="aspect-square w-full rounded-lg border border-line object-cover"
+                  loading="lazy"
+                />
+              </a>
+              <span className="mt-0.5 block truncate text-[11px] text-ink-soft">
+                {p.caption || (p.own ? "Foto" : "aus dem Chat")} · {formatDate(p.at)}
+              </span>
+              {p.own && (
+                <span className="absolute right-1 top-1">
+                  <ActionButton
+                    action={deleteContactPhotoAction.bind(null, p.id)}
+                    variant="danger"
+                    confirm="Foto löschen?"
+                  >
+                    ✕
+                  </ActionButton>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** "Bearbeiten": the hand-kept facts of the customer card and the manual groups. */
+export async function CustomerCardEdit({
+  user,
+  contactId,
+}: {
+  user: CurrentUser;
+  contactId: string;
+}) {
+  const [card, tattooers] = await Promise.all([
+    loadCustomerCard(prisma, user, contactId),
+    prisma.tattooerProfile.findMany({
+      where: { user: { active: true } },
+      select: { id: true, user: { select: { name: true } } },
+      orderBy: { user: { name: "asc" } },
+    }),
+  ]);
+  if (!card) return null;
+  const { contact } = card;
+  const groups = user.role === "ADMIN" ? await contactGroups(contact.id) : null;
+  return (
+    <Card>
+      <CardTitle>Kundenkarte</CardTitle>
       <ActionForm
         action={updateContactCard.bind(null, contact.id)}
-        className="grid items-start gap-3 border-t border-line pt-4 *:mt-0! sm:grid-cols-2"
+        className="grid items-start gap-3 *:mt-0! sm:grid-cols-2"
       >
         <Field label="Interesse an weiteren Tattoos" htmlFor="moreTattoos">
           <Select id="moreTattoos" name="moreTattoos" defaultValue={contact.moreTattoos ?? ""}>
@@ -341,10 +344,51 @@ export async function CustomerCard({
         </Field>
         <div className={cn("sm:col-span-2")}>
           <Button type="submit" variant="secondary">
-            Kundenkarte speichern
+            Speichern
           </Button>
         </div>
       </ActionForm>
+      {groups && (
+        <section className="mt-5 border-t border-line pt-4">
+          <h3 className="mb-2 text-sm font-semibold">Gruppen</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            {groups.member.length === 0 && (
+              <span className="text-sm text-ink-soft">In keiner Gruppe.</span>
+            )}
+            {groups.member.map((g) => (
+              <span key={g.id} className="inline-flex items-center gap-1">
+                <Link href={`/messages/groups/${g.id}`}>
+                  <Badge tone={g.automatic ? "blue" : "gray"}>{g.name}</Badge>
+                </Link>
+                {!g.automatic && (
+                  <ActionButton action={removeFromGroup.bind(null, g.id, contact.id)}>
+                    ✕
+                  </ActionButton>
+                )}
+              </span>
+            ))}
+          </div>
+          {groups.addable.length > 0 && (
+            <ActionForm action={addToGroup.bind(null, contact.id)} className="mt-2">
+              <div className="flex gap-2">
+                <Select name="groupId" aria-label="Gruppe" defaultValue="" required>
+                  <option value="" disabled>
+                    Zu Gruppe hinzufügen …
+                  </option>
+                  {groups.addable.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </Select>
+                <Button type="submit" variant="secondary">
+                  Hinzufügen
+                </Button>
+              </div>
+            </ActionForm>
+          )}
+        </section>
+      )}
     </Card>
   );
 }
