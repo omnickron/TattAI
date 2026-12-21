@@ -559,10 +559,19 @@ function EntryDialog({
                   onProject={setProject}
                 />
               </div>
-              <label className="block space-y-1.5 text-sm font-medium">
-                <span>Betrag (optional)</span>
-                <Input name="amount" inputMode="decimal" placeholder="z. B. 450" />
-              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1.5 text-sm font-medium">
+                  <span>Voraussichtlicher Preis</span>
+                  <Input name="amount" inputMode="decimal" placeholder="z. B. 450" />
+                </label>
+                <label className="block space-y-1.5 text-sm font-medium">
+                  <span>Anzahlung</span>
+                  <Input name="deposit" inputMode="decimal" placeholder="z. B. 100" />
+                </label>
+              </div>
+              <p className="-mt-2 text-xs text-ink-soft">
+                Beides optional und später änderbar – zählt in der Auswertung zum Umsatz-Ausblick.
+              </p>
             </>
           )}
 

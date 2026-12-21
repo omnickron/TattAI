@@ -323,6 +323,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
         ),
         images: c.attachments,
         amount: null,
+        deposit: null,
         total: null,
         note: null,
       },
@@ -368,6 +369,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
         ),
         images: sn.consultation.attachments,
         amount: sessionRevenueCents(sn) != null ? formatEuro(sessionRevenueCents(sn)) : null,
+        deposit: sn.depositCents ? formatEuro(sn.depositCents) : null,
         total:
           sn.consultation.tattooBookings.length > 1
             ? formatEuro(

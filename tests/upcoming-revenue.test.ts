@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { loadUpcomingRevenue } from "@/lib/reports/upcoming";
+import { emptyFigures, loadRevenueOutlook } from "@/lib/reports/upcoming";
 import { startOfLocalDay } from "@/lib/time";
 import { createTestPrisma, resetDatabase } from "./db";
 
@@ -28,10 +28,15 @@ async function tattoo(
     cancelled?: boolean;
     attended?: boolean;
   }>,
-  opts: { isTest?: boolean; status?: "HELD" | "SCHEDULED" } = {},
+  opts: { isTest?: boolean; campaignId?: string } = {},
 ) {
   const lead = await prisma.lead.create({
-    data: { source: "MANUAL", name: "Kunde", campaignId: "gewinnspiel", isTest: opts.isTest },
+    data: {
+      source: "MANUAL",
+      name: "Kunde",
+      campaignId: opts.campaignId ?? "gewinnspiel",
+      isTest: opts.isTest,
+    },
   });
   await prisma.consultation.create({
     data: {
@@ -39,7 +44,7 @@ async function tattoo(
       tattooerId,
       startsAt: new Date(Date.UTC(2026, 11, 1, 8 + ++n)),
       endsAt: new Date(Date.UTC(2026, 11, 1, 8 + n, 30)),
-      status: opts.status ?? "HELD",
+      status: "HELD",
       tattooBooked: true,
       tattooBookings: {
         create: sessions.map((s, i) => ({
@@ -63,7 +68,9 @@ beforeEach(async () => {
 
 afterAll(() => prisma.$disconnect());
 
-describe("planned revenue by week", () => {
+const fig = (f: Partial<ReturnType<typeof emptyFigures>>) => ({ ...emptyFigures(), ...f });
+
+describe("revenue outlook", () => {
   it("sums open sessions from today on by the week they take place", async () => {
     await tattoo(kim, [
       { day: "2026-12-21", attended: true }, // already tattooed: not planned anymore
@@ -73,24 +80,76 @@ describe("planned revenue by week", () => {
       { day: "2026-12-28", amount: null }, // next week, no price yet
       { day: "2027-01-04", cancelled: true },
     ]);
-    await tattoo(sam, [{ day: "2027-01-05", amount: 45000 }, { day: "2027-06-01" }]);
+    await tattoo(sam, [{ day: "2027-01-05", amount: 45000 }, { day: "2027-06-01" }], {
+      campaignId: "direct",
+    });
     await tattoo(sam, [{ day: "2026-12-24" }], { isTest: true });
 
-    const r = await loadUpcomingRevenue(prisma, { now: NOW, weeks: 3 });
-    expect(r.weeks).toEqual([
-      { week: "2026-12-21", sessions: 2, plannedCents: 60000, depositCents: 5000, missingPrice: 0 },
-      { week: "2026-12-28", sessions: 1, plannedCents: 0, depositCents: 0, missingPrice: 1 },
-      { week: "2027-01-04", sessions: 1, plannedCents: 45000, depositCents: 0, missingPrice: 0 },
+    const r = await loadRevenueOutlook(prisma, { now: NOW, granularity: "week", count: 3 });
+    expect(r.periods).toEqual([
+      {
+        start: "2026-12-21",
+        ...fig({
+          sessions: 2,
+          plannedCents: 60000,
+          depositCents: 5000,
+          withoutDeposit: 1,
+          campaigns: { sessions: 2, plannedCents: 60000 },
+        }),
+      },
+      {
+        start: "2026-12-28",
+        ...fig({
+          sessions: 1,
+          withoutDeposit: 1,
+          missingPrice: 1,
+          campaigns: { sessions: 1, plannedCents: 0 },
+        }),
+      },
+      {
+        start: "2027-01-04",
+        ...fig({
+          sessions: 1,
+          plannedCents: 45000,
+          withoutDeposit: 1,
+          normal: { sessions: 1, plannedCents: 45000 },
+        }),
+      },
     ]);
-    expect(r.later).toEqual({ sessions: 1, plannedCents: 30000, depositCents: 0, missingPrice: 0 });
+    expect(r.later).toEqual(
+      fig({
+        sessions: 1,
+        plannedCents: 30000,
+        withoutDeposit: 1,
+        normal: { sessions: 1, plannedCents: 30000 },
+      }),
+    );
     expect(r.total.plannedCents).toBe(135000);
+    expect(r.bySource.map((s) => [s.name, s.normal, s.sessions, s.plannedCents])).toEqual([
+      ["Ohne Kampagne", true, 2, 75000],
+      ["Gewinnspiel", false, 3, 60000],
+    ]);
 
-    const onlyKim = await loadUpcomingRevenue(prisma, { now: NOW, weeks: 3, tattooerId: kim });
-    expect(onlyKim.total).toEqual({
-      sessions: 3,
-      plannedCents: 60000,
-      depositCents: 5000,
-      missingPrice: 1,
-    });
+    const onlyKim = await loadRevenueOutlook(prisma, { now: NOW, tattooerId: kim });
+    expect(onlyKim.total).toMatchObject({ sessions: 3, plannedCents: 60000, depositCents: 5000 });
+  });
+
+  it("groups by calendar month, starting with the current month", async () => {
+    await tattoo(kim, [
+      { day: "2026-12-30", deposit: 10000 },
+      { day: "2027-01-01" },
+      { day: "2027-01-31", deposit: 5000 },
+      { day: "2027-03-15" },
+    ]);
+    const r = await loadRevenueOutlook(prisma, { now: NOW, count: 3 });
+    expect(r.granularity).toBe("month");
+    expect(
+      r.periods.map((p) => [p.start, p.sessions, p.plannedCents, p.depositCents, p.withoutDeposit]),
+    ).toEqual([
+      ["2026-12-01", 1, 30000, 10000, 0],
+      ["2027-01-01", 2, 60000, 5000, 1],
+      ["2027-02-01", 0, 0, 0, 0],
+    ]);
+    expect(r.later.sessions).toBe(1);
   });
 });
