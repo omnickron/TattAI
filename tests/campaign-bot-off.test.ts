@@ -1,7 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { PushPayload, PushSender } from "@/lib/push";
 import { botNotAllowedReason, setBotEnabled } from "@/lib/bot/state";
-import { CAMPAIGN_BOT_OFF_REASON, processWhatsAppWebhook } from "@/lib/whatsapp/webhook";
+import {
+  CAMPAIGN_BOT_OFF_REASON,
+  GLOBAL_BOT_OFF_REASON,
+  processWhatsAppWebhook,
+} from "@/lib/whatsapp/webhook";
 import { createTestPrisma, resetDatabase } from "./db";
 
 const prisma = createTestPrisma();
@@ -70,7 +74,7 @@ function lead() {
   });
 }
 
-describe("bot switched off for a campaign (21.12.2026)", () => {
+describe("bot switched off for a campaign or studio-wide (21./22.12.2026)", () => {
   beforeEach(() => resetDatabase(prisma));
 
   it("hands the first customer reply straight over to the team, without the bot", async () => {
@@ -91,6 +95,23 @@ describe("bot switched off for a campaign (21.12.2026)", () => {
     // Nobody can switch the bot back on in that chat
     expect(await botNotAllowedReason(prisma, l.id)).toBe("CAMPAIGN_BOT_OFF");
     expect(await setBotEnabled(prisma, l.id, true)).toBe(false);
+  });
+
+  it("hands over the same way when the bot is off studio-wide (master switch)", async () => {
+    await prisma.messagingSettings.upsert({
+      where: { id: 1 },
+      update: { botGloballyEnabled: false },
+      create: { id: 1, botGloballyEnabled: false },
+    });
+    await user("Admin", "ADMIN");
+    const l = await lead();
+    const push = new FakePush();
+    await processWhatsAppWebhook(prisma, inbound("wamid.1", "Hallo"), NOW, { push });
+    const after = await prisma.lead.findUniqueOrThrow({ where: { id: l.id } });
+    expect(after.botDisabledReason).toBe("BOT_HANDOVER");
+    expect(after.botHandoverNote).toBe(GLOBAL_BOT_OFF_REASON);
+    expect(push.sent).toHaveLength(1);
+    expect(await prisma.botDelivery.count({ where: { event: "message.received" } })).toBe(0);
   });
 
   it("forwards replies to the bot while the campaign bot is on", async () => {

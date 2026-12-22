@@ -5,6 +5,7 @@ import type { LeadStatus, Prisma } from "@/generated/prisma/client";
 import { leadScope, type CurrentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { LEAD_STATUS_ORDER } from "@/lib/labels";
+import { listedContactWhere } from "./contact-filter";
 
 export const LEADS_PAGE_SIZE = 50;
 
@@ -18,6 +19,8 @@ export interface LeadFilters {
   manual?: boolean;
   /** Leave out contacts that were only contacted (no reply yet) */
   hideContacted?: boolean;
+  /** Also list people who only sent an inquiry (otherwise: booked or created by hand) */
+  withLeads?: boolean;
   page: number;
 }
 
@@ -35,6 +38,7 @@ export function parseLeadFilters(
     view: str("ansicht") === "kunden" ? "customers" : undefined,
     manual: str("manuell") === "1" || undefined,
     hideContacted: str("ohneKontaktiert") === "1" || undefined,
+    withLeads: str("leads") === "1" || undefined,
     page: Number.isFinite(page) && page > 0 ? page : 1,
   };
 }
@@ -62,13 +66,6 @@ function customersWhere(user: CurrentUser): Prisma.LeadWhereInput {
   };
 }
 
-/**
- * The main contact list only shows people who booked something: any of their inquiries has a
- * consultation (incl. walk-in tattoo appointments). Plain inquiries live in their campaign.
- */
-export const bookedContactWhere: Prisma.LeadWhereInput = {
-  contact: { leads: { some: { consultations: { some: {} } } } },
-};
 
 const inquirySelect = {
   id: true,
@@ -106,7 +103,9 @@ export interface ContactRow {
  * inquiries matches the filters; the row then shows all their inquiries the user may see.
  */
 export async function listLeads(user: CurrentUser, filters: LeadFilters) {
-  const scope: Prisma.LeadWhereInput = { AND: [leadScope(user), bookedContactWhere] };
+  const scope: Prisma.LeadWhereInput = filters.withLeads
+    ? leadScope(user)
+    : { AND: [leadScope(user), listedContactWhere] };
   const where: Prisma.LeadWhereInput = {
     AND: [
       scope,

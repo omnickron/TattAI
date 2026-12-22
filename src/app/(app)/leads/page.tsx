@@ -27,6 +27,7 @@ function pageHref(filters: LeadFilters, page: number) {
   if (filters.view === "customers") params.set("ansicht", "kunden");
   if (filters.manual) params.set("manuell", "1");
   if (filters.hideContacted) params.set("ohneKontaktiert", "1");
+  if (filters.withLeads) params.set("leads", "1");
   if (page > 1) params.set("page", String(page));
   const qs = params.toString();
   return qs ? `/leads?${qs}` : "/leads";
@@ -50,12 +51,43 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
         title="Kontakte"
         description={
           isAdmin
-            ? `${total} ${total === 1 ? "Kontakt" : "Kontakte"}${hasFilters ? " (gefiltert)" : ""}`
+            ? `${total} ${total === 1 ? "Kontakt" : "Kontakte"}${hasFilters ? " (gefiltert)" : ""}${
+                filters.withLeads ? " – mit allen Leads" : " – mit Termin oder von Hand angelegt"
+              }`
             : filters.view === "customers"
               ? "Deine Kunden mit gebuchtem Tattoo"
               : "Kontakte mit Beratungsterminen bei dir"
         }
       />
+
+      {isAdmin && (
+        <div
+          role="tablist"
+          aria-label="Ansicht"
+          className="mb-4 inline-grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm"
+        >
+          {[
+            { leads: undefined, label: "Kontakte" },
+            { leads: true as const, label: "Auch Leads" },
+          ].map((v) => {
+            const active = Boolean(filters.withLeads) === Boolean(v.leads);
+            return (
+              <Link
+                key={v.label}
+                role="tab"
+                aria-selected={active}
+                href={pageHref({ ...filters, withLeads: v.leads }, 1)}
+                className={cn(
+                  "rounded-md px-4 py-1.5 text-center font-medium",
+                  active ? "bg-surface shadow-sm" : "text-ink-soft hover:text-ink",
+                )}
+              >
+                {v.label}
+              </Link>
+            );
+          })}
+        </div>
+      )}
 
       {!isAdmin && (
         <div
@@ -88,6 +120,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
 
       <form className="mb-4 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]" role="search">
         {filters.view === "customers" && <input type="hidden" name="ansicht" value="kunden" />}
+        {filters.withLeads && <input type="hidden" name="leads" value="1" />}
         <Input
           type="search"
           name="q"
@@ -138,7 +171,10 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
             Filtern
           </Button>
           {hasFilters && (
-            <ButtonLink href={pageHref({ page: 1, view: filters.view }, 1)} variant="ghost">
+            <ButtonLink
+              href={pageHref({ page: 1, view: filters.view, withLeads: filters.withLeads }, 1)}
+              variant="ghost"
+            >
               Zurücksetzen
             </ButtonLink>
           )}

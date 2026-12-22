@@ -356,7 +356,8 @@ export default async function WhatsAppPage() {
               <p>
                 Der Bot beantwortet Kundennachrichten über die Bot-Schnittstelle. Sobald jemand im
                 Chat selbst antwortet, schaltet er sich dort ab; pro Chat lässt er sich auf der
-                Lead-Seite ein- und ausschalten.
+                Lead-Seite ein- und ausschalten. Ist der Bot überall aus, geht jede Kundenantwort
+                sofort als Übergabe an euch (Meldung in der App und Push).
               </p>
               <p>
                 Anbindung:{" "}
@@ -371,7 +372,9 @@ export default async function WhatsAppPage() {
             <ActionForm
               action={setBotGloballyEnabled.bind(null, !settings.botGloballyEnabled)}
               confirm={
-                settings.botGloballyEnabled ? "Bot wirklich für alle Chats ausschalten?" : undefined
+                settings.botGloballyEnabled
+                  ? "Bot wirklich für alle Chats ausschalten? Kundenantworten gehen dann direkt an euch."
+                  : undefined
               }
             >
               <Button type="submit" variant={settings.botGloballyEnabled ? "danger" : "primary"}>
