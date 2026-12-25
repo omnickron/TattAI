@@ -5,7 +5,8 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "NEEDL – Leads & Beratungen",
     short_name: "NEEDL",
     description: "Leads und Beratungstermine für das Tattoo-Studio",
-    start_url: "/",
+    // Opens the overview or the calendar, as each user chose (Einstellungen)
+    start_url: "/launch",
     display: "standalone",
     // Native splash on Android (icon on this colour) – matches the in-app splash screen
     background_color: "#18181b",

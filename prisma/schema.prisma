@@ -28,6 +28,8 @@ model User {
   lastLoginAt         DateTime?
   // Admins: push for every booked/moved/cancelled consultation (false = only their own)
   pushAllAppointments Boolean   @default(true)
+  // Page the app opens on (installed app, login): overview or calendar
+  startPage           StartPage @default(OVERVIEW)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -39,6 +41,11 @@ model User {
   pushSubscriptions PushSubscription[]
   orderItems        OrderItem[]        @relation("OrderItemCreatedBy")
   orderItemsDone    OrderItem[]        @relation("OrderItemDoneBy")
+}
+
+enum StartPage {
+  OVERVIEW
+  CALENDAR
 }
 
 enum CalendarProvider {

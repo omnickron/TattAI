@@ -123,7 +123,14 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             ],
           },
         ]
-      : [{ items: [{ href: "/content", label: "Content", icon: "content" as const }] }]),
+      : [
+          {
+            items: [
+              { href: "/content", label: "Content", icon: "content" as const },
+              { href: "/settings", label: "Einstellungen", icon: "settings" as const },
+            ],
+          },
+        ]),
     ...(isOperator(user) && !user.viewingAsTattooer
       ? [
           {

@@ -16,12 +16,12 @@ const ERRORS: Record<string, string> = {
 };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
-  if (await getCurrentUser()) redirect("/");
+  if (await getCurrentUser()) redirect("/launch");
 
   const params = await searchParams;
   const error =
     typeof params.error === "string" ? (ERRORS[params.error] ?? ERRORS.AccessDenied) : null;
-  const callbackUrl = typeof params.callbackUrl === "string" ? params.callbackUrl : "/";
+  const callbackUrl = typeof params.callbackUrl === "string" ? params.callbackUrl : "/launch";
   const devUsers = isDevLoginEnabled()
     ? await prisma.user.findMany({
         where: { active: true },
