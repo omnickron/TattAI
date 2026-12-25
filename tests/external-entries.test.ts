@@ -54,4 +54,29 @@ describe("entries from the tattooers' own calendars", () => {
     expect(r.failed).toEqual(["Alex"]);
     expect(nico).toBeTruthy();
   });
+
+  it("leaves out tattooers who show only NEEDL appointments", async () => {
+    const user = await prisma.user.create({
+      data: {
+        name: "Lena",
+        email: "lena@example.com",
+        role: "TATTOOER",
+        tattooerProfile: { create: { googleConnectedAt: new Date(), showCalendarEntries: false } },
+      },
+    });
+    let asked = 0;
+    const r = await loadExternalEntries(
+      prisma,
+      {
+        async listBusyEntries() {
+          asked++;
+          return [{ start: at(13), end: at(14), title: null }];
+        },
+      },
+      { from: at(0), to: at(23), tattooerId: null, own: [] },
+    );
+    expect(r.entries).toEqual([]);
+    expect(asked).toBe(0);
+    expect(user.id).toBeTruthy();
+  });
 });

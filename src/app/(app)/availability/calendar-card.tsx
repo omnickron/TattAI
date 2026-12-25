@@ -11,6 +11,7 @@ import {
   connectTeamupAction,
   disconnectGoogleCalendar,
   disconnectTeamupAction,
+  setCalendarDisplayAction,
   switchToGoogleAction,
 } from "./actions";
 
@@ -23,6 +24,7 @@ type Profile = {
   teamupArtistLabel: string | null;
   teamupSubcalendarId: string | null;
   teamupSubcalendarName: string | null;
+  showCalendarEntries: boolean;
 };
 
 const GOOGLE_MESSAGES: Record<string, { ok: boolean; text: string }> = {
@@ -118,7 +120,49 @@ export async function CalendarCard({
       ) : (
         <TeamupPanel profile={profile} userName={userName} isAdmin={isAdmin} />
       )}
+      {inUseConnected && <DisplayChoice show={profile.showCalendarEntries} />}
     </Card>
+  );
+}
+
+/** NEEDL is the booking system; the own calendar only supports it (decision of 26.12.2026). */
+function DisplayChoice({ show }: { show: boolean }) {
+  const options = [
+    { value: "0", label: "Nur NEEDL-Termine", active: !show },
+    { value: "1", label: "Auch Kalendertermine", active: show },
+  ];
+  return (
+    <div className="mt-4 border-t border-line pt-4 text-sm">
+      <p className="mb-1 font-medium text-ink">Im NEEDL-Kalender anzeigen</p>
+      <p className="mb-3 text-ink-soft">
+        NEEDL trägt seine Termine immer in deinen Kalender ein. Hier wählst du, ob deine übrigen
+        Kalendertermine auch in NEEDL erscheinen (für dich und den Admin mit Titel, für andere als
+        „Belegt“). Beratungen blockieren sie in beiden Fällen.
+      </p>
+      <ActionForm action={setCalendarDisplayAction}>
+        <div
+          role="group"
+          aria-label="Kalendertermine in NEEDL"
+          className="inline-grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+        >
+          {options.map((o) => (
+            <button
+              key={o.value}
+              type="submit"
+              name="showCalendarEntries"
+              value={o.value}
+              aria-pressed={o.active}
+              className={cn(
+                "rounded-md px-3 py-1.5 font-medium",
+                o.active ? "bg-surface shadow-sm" : "text-ink-soft hover:text-ink",
+              )}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      </ActionForm>
+    </div>
   );
 }
 
