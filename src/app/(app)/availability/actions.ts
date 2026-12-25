@@ -239,3 +239,23 @@ export async function disconnectTeamupAction(): Promise<ActionState> {
   const res = await disconnectTeamup(schedulingDeps(), user.tattooerProfile.id);
   return done(`TeamUp getrennt.${moveSummary(res)}`);
 }
+
+/** Whether entries from the own Google/TeamUp calendar are shown in the NEEDL calendar. */
+export async function setCalendarDisplayAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await requireTattooer();
+  const value = formData.get("showCalendarEntries");
+  if (value !== "1" && value !== "0") return { ok: false, message: "Bitte eine Option wählen." };
+  await prisma.tattooerProfile.update({
+    where: { id: user.tattooerProfile.id },
+    data: { showCalendarEntries: value === "1" },
+  });
+  revalidatePath("/calendar");
+  return done(
+    value === "1"
+      ? "Termine aus deinem Kalender werden in NEEDL angezeigt."
+      : "In NEEDL stehen nur noch NEEDL-Termine. Dein Kalender blockiert Beratungen weiterhin.",
+  );
+}

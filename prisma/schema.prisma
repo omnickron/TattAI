@@ -61,6 +61,9 @@ model TattooerProfile {
   bufferMinutes       Int     @default(0)
   // Color in the app calendar (hex, e.g. "#2563eb"); null = default by order of creation
   calendarColor       String?
+  // Show entries from the own Google/TeamUp calendar in the NEEDL calendar (they block
+  // consultations either way; decision of 26.12.2026)
+  showCalendarEntries Boolean @default(true)
 
   // Google Calendar connection (phase 2). Refresh token is stored encrypted.
   googleAccountEmail       String?

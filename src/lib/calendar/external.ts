@@ -35,6 +35,8 @@ export async function loadExternalEntries(
   const profiles = (await prisma.tattooerProfile.findMany({
     where: {
       user: { active: true },
+      // Chosen per tattooer; busy times still block consultations (slots use getBusy)
+      showCalendarEntries: true,
       ...CALENDAR_CONNECTED_WHERE,
       ...(opts.tattooerId ? { id: opts.tattooerId } : {}),
     },

@@ -16,7 +16,7 @@ Sprache der Oberfläche und aller Texte für Nutzer: Deutsch. Code, Variablen un
 
 ## Entscheidungen (verbindlich)
 
-- Web-App, mobil nutzbar als installierbare Web-App (PWA), keine native App. Jeder Nutzer wählt in den Einstellungen, ob die App mit der Übersicht oder dem Kalender startet (Entscheidung vom 25.12.2026).
+- Web-App, mobil nutzbar als installierbare Web-App (PWA), keine native App. Jeder Nutzer wählt in den Einstellungen, ob die App mit der Übersicht oder dem Kalender startet (Entscheidung vom 25.12.2026). NEEDL ist das Buchungssystem, verbundene Kalender unterstützen nur: Der NEEDL-Kalender zeigt laut Verfügbarkeiten, wer wann im Studio ist; jeder Tätowierer wählt, ob nur NEEDL-Termine in seinen Kalender gehen oder seine Kalendertermine auch in NEEDL erscheinen (für ihn und den Admin mit Titel, für andere als „Belegt“). Blockieren tun sie Beratungen in beiden Fällen (Entscheidung vom 26.12.2026).
 - Zwei Rollen: Admin und Tätowierer.
 - Login mit Google-Konto (Google Workspace des Studios, App als "intern" betreiben, damit keine Google-Verifizierung nötig ist).
 - Lead-Quelle: Meta Instant-Formular (Lead Ads). Felder: Name, Telefonnummer, optional E-Mail. Kein Click-to-WhatsApp.

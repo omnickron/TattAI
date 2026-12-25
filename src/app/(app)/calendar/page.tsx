@@ -3,6 +3,7 @@ import { sessionRevenueCents } from "@/lib/outcomes/session-revenue";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SwipeNav } from "./swipe-nav";
+import { dayAvailability, toWeeklyRule } from "@/lib/scheduling/availability-overview";
 import { ButtonLink, cn, PageHeader, Select, Button } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { loadExternalEntries } from "@/lib/calendar/external";
@@ -43,6 +44,8 @@ const rangeFmt = new Intl.DateTimeFormat("de-DE", {
 const asUtcDate = (localDate: string) => new Date(`${localDate}T12:00:00Z`);
 
 const PX_PER_MIN = 1.1;
+/** Width of one "in the studio" stripe per tattooer at the left edge of a day */
+const STRIPE_PX = 4;
 
 /** ISO 8601 calendar week of a local date (YYYY-MM-DD). */
 function isoWeek(localDate: string): number {
@@ -493,6 +496,44 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
     }
   }
 
+  // Who is in the studio when: the tattooers' availability (rules + extra − absences),
+  // shown as thin colored stripes at the left edge of each day (decision of 26.12.2026)
+  const presenceProfiles = await prisma.tattooerProfile.findMany({
+    where: { user: { active: true }, ...(scopeTattooer ? { id: scopeTattooer } : {}) },
+    select: {
+      id: true,
+      user: { select: { name: true } },
+      availabilityRules: true,
+      availabilityExceptions: { where: { startsAt: { lt: rangeEnd }, endsAt: { gt: rangeStart } } },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  const presence = presenceProfiles
+    .map((t) => ({
+      id: t.id,
+      name: t.user.name,
+      color: colorFor(t.id),
+      byDay: new Map(
+        days.map((d) => [
+          d,
+          dayAvailability(
+            {
+              rules: t.availabilityRules.map(toWeeklyRule),
+              exceptions: t.availabilityExceptions.map((e) => ({
+                kind: e.kind,
+                start: e.startsAt,
+                end: e.endsAt,
+              })),
+            },
+            d,
+            APP_TIMEZONE,
+          ).windows,
+        ]),
+      ),
+    }))
+    .filter((t) => [...t.byDay.values()].some((w) => w.length > 0));
+  const gutter = presence.length * STRIPE_PX;
+
   // People the "new appointment" dialog offers (admin: all active, tattooer: self)
   const dialogTattooers = (
     await prisma.tattooerProfile.findMany({
@@ -613,6 +654,17 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
         )}
       </div>
 
+      {presence.length > 0 && (
+        <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
+          <span>Im Studio (laut Verfügbarkeit):</span>
+          {presence.map((t) => (
+            <span key={t.id} className="inline-flex items-center gap-1">
+              <span className="h-3 w-1 rounded-full" style={{ backgroundColor: t.color }} />
+              {t.name}
+            </span>
+          ))}
+        </p>
+      )}
       {/* Time grid (TeamUp-like): also used on mobile with narrow day columns; swipe = prev/next */}
       <SwipeNav
         prevHref={href({ date: addDays(date, -step) })}
@@ -727,14 +779,32 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
                   />
                 ))}
                 {canCreate && <ClickLayer day={d} startHour={startHour} pxPerMin={PX_PER_MIN} />}
+                {presence.map((t, n) =>
+                  t.byDay.get(d)!.map((w) => (
+                    <div
+                      key={`${t.id}-${w.start}`}
+                      title={`${t.name} im Studio ${formatTimeOfDay(w.start)}–${formatTimeOfDay(w.end)}`}
+                      className="absolute rounded-full opacity-70"
+                      style={{
+                        left: n * STRIPE_PX + 1,
+                        width: STRIPE_PX - 1,
+                        top: (Math.max(w.start, startHour * 60) - startHour * 60) * PX_PER_MIN,
+                        height:
+                          (Math.min(w.end, endHour * 60) - Math.max(w.start, startHour * 60)) *
+                          PX_PER_MIN,
+                        backgroundColor: t.color,
+                      }}
+                    />
+                  )),
+                )}
                 {items
                   .filter((i) => i.day === d)
                   .map((i) => {
                     const box = {
                       top: (i.startMin - startHour * 60) * PX_PER_MIN,
                       height: Math.max(22, (i.endMin - i.startMin) * PX_PER_MIN - 2),
-                      left: `calc(${(i.lane / i.lanes) * 100}% + 2px)`,
-                      width: `calc(${100 / i.lanes}% - 4px)`,
+                      left: `calc(${gutter}px + (100% - ${gutter}px) * ${i.lane / i.lanes} + 2px)`,
+                      width: `calc((100% - ${gutter}px) / ${i.lanes} - 4px)`,
                     };
                     if (i.kind === "BLOCKER") {
                       return (
