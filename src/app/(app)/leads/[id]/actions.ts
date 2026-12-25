@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
 import { leadScope, requireAdmin, requireUser } from "@/lib/auth/session";
+import { relinkLead } from "@/lib/contacts/contacts";
+import { removeContactIfEmpty } from "@/lib/contacts/photos";
 import { prisma } from "@/lib/db";
 import { APP_TIMEZONE } from "@/lib/format";
 import { LEAD_STATUS_ORDER } from "@/lib/labels";
@@ -26,7 +28,7 @@ import {
 } from "@/lib/scheduling/session-calendar";
 import { defaultPhoneCountry } from "@/lib/settings";
 import { isLocalDate, isQuarterHour, parseTimeOfDay, zonedTimeToUtc } from "@/lib/time";
-import { setBotEnabled } from "@/lib/bot/state";
+import { botNotAllowedReason, botOffData, setBotEnabled } from "@/lib/bot/state";
 import { createWhatsAppClient } from "@/lib/whatsapp/client";
 import { cancelQueued, retryFailedOutbound } from "@/lib/whatsapp/messaging";
 import { resendFailedMessage, ResendError } from "@/lib/whatsapp/resend";
@@ -78,6 +80,8 @@ export async function updateLead(
       ...(current.status !== nextStatus ? { statusChangedAt: new Date() } : {}),
     },
   });
+  // Other number: the inquiry may belong to another person now (same number = same contact)
+  if (normalized.e164 !== current.phoneE164) await relinkLead(prisma, leadId);
   if (whatsappOptOut)
     await cancelQueued(prisma, leadId, [
       "FIRST_CONTACT",
@@ -151,8 +155,13 @@ export async function deleteLead(leadId: string): Promise<ActionState> {
   await requireAdmin();
   // Calendar entries contain customer data: queue their removal before the lead is gone.
   await queueLeadEventDeletions(prisma, leadId);
+  const contactId = (
+    await prisma.lead.findUnique({ where: { id: leadId }, select: { contactId: true } })
+  )?.contactId;
   await prisma.lead.delete({ where: { id: leadId } }).catch(() => null);
   await deleteLeadFiles(leadId);
+  // Last inquiry of the person: the contact (Kundenkarte, photos) goes as well
+  await removeContactIfEmpty(prisma, contactId);
   await processCalendarDeletions(schedulingDeps()).catch((err) =>
     console.error("[calendar] deletions:", err),
   );
@@ -317,7 +326,15 @@ export async function setBotEnabledAction(leadId: string, enabled: boolean): Pro
     select: { id: true },
   });
   if (!lead) return { ok: false, message: "Kein Zugriff auf diesen Lead." };
-  await setBotEnabled(prisma, leadId, enabled, { userId: user.id, reason: "MANUAL" });
+  const changed = await setBotEnabled(prisma, leadId, enabled, {
+    userId: user.id,
+    reason: "MANUAL",
+  });
+  if (enabled && !changed && (await botNotAllowedReason(prisma, leadId)))
+    return {
+      ok: false,
+      message: "Der Bot ist nur für Kampagnen-Anfragen bis zur ersten Terminbuchung da.",
+    };
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/chats");
   return {
@@ -444,4 +461,26 @@ export async function sendReconnectAction(
     ok: true,
     message: "Gesendet. Sobald der Kunde antwortet, kannst du hier wieder frei schreiben.",
   };
+}
+
+/** Admin: moves the contact's inquiry to another campaign (e.g. a wrongly assigned form). */
+export async function changeLeadCampaignAction(
+  leadId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdmin();
+  const campaignId = String(formData.get("campaignId") ?? "");
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } });
+  if (!campaign) return { ok: false, message: "Bitte eine Kampagne wählen." };
+  await prisma.lead.update({
+    where: { id: leadId },
+    data: {
+      campaignId,
+      // Without a campaign the bot never answers
+      ...(campaign.kind !== "META" ? botOffData("NO_CAMPAIGN", new Date()) : {}),
+    },
+  });
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true, message: `Zur Kampagne „${campaign.name}“ verschoben.` };
 }

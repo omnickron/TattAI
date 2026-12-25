@@ -72,6 +72,18 @@ describe("system prompt", () => {
     expect(p).toContain("<studio>\nPrivates Studio\n</studio>");
     expect(buildSystemPrompt(emptyKnowledge())).toContain("also gar keine Links");
   });
+
+  it("adds the extra knowledge of the customer's campaign", () => {
+    const p = buildSystemPrompt(emptyKnowledge(), undefined, {
+      name: "Gewinnspiel",
+      botNotes: "Alle Teilnehmer bekommen 15 % Rabatt.",
+    });
+    expect(p).toContain("# Kampagne „Gewinnspiel“");
+    expect(p).toContain("<kampagne>\nAlle Teilnehmer bekommen 15 % Rabatt.\n</kampagne>");
+    expect(
+      buildSystemPrompt(emptyKnowledge(), undefined, { name: "X", botNotes: " " }),
+    ).not.toContain("# Kampagne");
+  });
 });
 
 describe("consultation pitch in the prompt", () => {

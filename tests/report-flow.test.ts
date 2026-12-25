@@ -54,7 +54,6 @@ async function tattooer(name: string) {
       tattooerProfile: {
         create: {
           googleConnectedAt: new Date(),
-          fairnessShare: { create: { weight: 1 } },
           // every weekday 10–18
           availabilityRules: {
             create: [1, 2, 3, 4, 5].map((weekday) => ({

@@ -10,10 +10,18 @@ export function createTestPrisma() {
 export async function resetDatabase(prisma: ReturnType<typeof createTestPrisma>) {
   await prisma.$executeRawUnsafe(`
     TRUNCATE "WebhookEvent", "LeadNote", "Message", "TattooBooking", "Consultation", "Lead",
-             "AppSettings", "FairnessShare", "FairnessConfig", "AvailabilityRule",
+             "AppSettings", "FairnessShare", "AvailabilityRule",
              "AvailabilityException", "TattooerProfile", "User", "OutboundMessage", "FollowUpStep",
              "ReminderRule", "WhatsAppTemplate", "MessagingSettings", "LeadAttachment", "BotDelivery", "ContentItem", "Invoice", "BotKnowledge", "BillingSettings", "BotTurn", "BotSettings", "PushSubscription", "BotEvalRun", "IntegrationSetting", "IntegrationSettingLog",
-             "CalendarEventDeletion", "AfterConsultationRule", "VoiceMemo", "VoiceMemoSend"
+             "CalendarEventDeletion", "AfterConsultationRule", "VoiceMemo", "VoiceMemoSend",
+             "Campaign", "CampaignForm", "Contact", "ContactPhoto", "ContactGroup",
+             "ContactGroupMember", "Broadcast", "Automation", "OrderItem", "OrderFavorite"
              RESTART IDENTITY CASCADE
+  `);
+  // System campaign "Ohne Kampagne" (default of Lead.campaignId) and the fallback campaign
+  await prisma.$executeRawUnsafe(`
+    INSERT INTO "Campaign" ("id", "name", "kind", "isFallback", "updatedAt")
+    VALUES ('direct', 'Ohne Kampagne', 'DIRECT', false, now()),
+           ('gewinnspiel', 'Gewinnspiel', 'META', true, now())
   `);
 }

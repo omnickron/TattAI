@@ -1,4 +1,5 @@
 import { retryOutboundAction } from "../../leads/[id]/actions";
+import { manuallyHandledWhere } from "@/lib/bot/state";
 import { ActionButton } from "../billing/buttons";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -11,7 +12,6 @@ import {
   Field,
   Input,
   PageHeader,
-  Select,
   TimeSelect,
 } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
@@ -20,26 +20,12 @@ import { APP_TIMEZONE, formatDateTime } from "@/lib/format";
 import { WEEKDAY_LABELS } from "@/lib/labels-time";
 import { localDateOf, startOfLocalDay } from "@/lib/time";
 import { isWhatsAppMock } from "@/lib/whatsapp/client";
-import {
-  AFTER_CONDITION_LABELS,
-  SESSION_CONDITIONS,
-  OUTBOUND_KIND_LABELS,
-  OUTBOUND_STATUS_LABELS,
-} from "@/lib/whatsapp/labels";
+import { listCampaigns } from "@/lib/campaigns/campaigns";
+import { OUTBOUND_KIND_LABELS, OUTBOUND_STATUS_LABELS } from "@/lib/whatsapp/labels";
 import { loadMessagingSettings, throttleConfig } from "@/lib/whatsapp/messaging";
 import { activeBatch, dailyLimit, nextSendTime, parseSendTimes } from "@/lib/whatsapp/throttle";
 import {
-  addAfterRule,
-  addFollowUpStep,
-  addIntroStep,
-  addReminderRule,
   cancelOutbound,
-  deleteAfterRule,
-  deleteFollowUpStep,
-  deleteIntroStep,
-  toggleIntroStepSendTime,
-  deleteReminderRule,
-  updateReminderPhoneTemplate,
   pauseSendingAction,
   resumeSending,
   setBotGloballyEnabled,
@@ -48,7 +34,6 @@ import {
   updateFirstContactSettings,
   updateMessagingSettings,
 } from "./actions";
-import { AfterRuleForm } from "./after-rule-form";
 import { WhatsAppTabs } from "./tabs";
 
 export const metadata: Metadata = { title: "WhatsApp" };
@@ -71,59 +56,37 @@ export default async function WhatsAppPage() {
   const sendTimes = parseSendTimes(settings.sendTimes);
   const today = localDateOf(now, APP_TIMEZONE);
 
-  const [
-    templates,
-    steps,
-    introSteps,
-    reminders,
-    sentTodayByKind,
-    queuedByKind,
-    queue,
-    failures,
-    botStats,
-    takenOver,
-  ] = await Promise.all([
-    prisma.whatsAppTemplate.findMany({ orderBy: [{ purpose: "asc" }, { name: "asc" }] }),
-    prisma.followUpStep.findMany({ orderBy: { position: "asc" }, include: { template: true } }),
-    prisma.introStep.findMany({ orderBy: { position: "asc" }, include: { template: true } }),
-    prisma.reminderRule.findMany({
-      orderBy: { hoursBefore: "desc" },
-      include: { template: true, phoneTemplate: true },
-    }),
-    prisma.outboundMessage.groupBy({
-      by: ["kind"],
-      where: { status: "SENT", sentAt: { gte: startOfLocalDay(today, APP_TIMEZONE) } },
-      _count: { _all: true },
-    }),
-    prisma.outboundMessage.groupBy({
-      by: ["kind"],
-      where: { status: "QUEUED" },
-      _count: { _all: true },
-    }),
-    prisma.outboundMessage.findMany({
-      where: { status: "QUEUED" },
-      orderBy: [{ notBefore: "asc" }],
-      take: 15,
-      include: {
-        lead: { select: { id: true, name: true } },
-        template: { select: { approvedName: true, name: true } },
-      },
-    }),
-    prisma.outboundMessage.findMany({
-      where: { status: "FAILED" },
-      orderBy: { updatedAt: "desc" },
-      take: 10,
-      include: { lead: { select: { id: true, name: true } } },
-    }),
-    prisma.botDelivery.groupBy({ by: ["status"], _count: { _all: true } }),
-    prisma.lead.count({ where: { botEnabled: false } }),
-  ]);
-  const byPurpose = (p: string) => templates.filter((t) => t.purpose === p);
-  const introTemplates = [...byPurpose("FIRST_CONTACT"), ...byPurpose("FOLLOW_UP")];
-  const afterRules = await prisma.afterConsultationRule.findMany({
-    orderBy: [{ condition: "asc" }, { hoursAfter: "asc" }],
-    include: { template: true },
-  });
+  const [campaigns, sentTodayByKind, queuedByKind, queue, failures, botStats, takenOver] =
+    await Promise.all([
+      listCampaigns(prisma),
+      prisma.outboundMessage.groupBy({
+        by: ["kind"],
+        where: { status: "SENT", sentAt: { gte: startOfLocalDay(today, APP_TIMEZONE) } },
+        _count: { _all: true },
+      }),
+      prisma.outboundMessage.groupBy({
+        by: ["kind"],
+        where: { status: "QUEUED" },
+        _count: { _all: true },
+      }),
+      prisma.outboundMessage.findMany({
+        where: { status: "QUEUED" },
+        orderBy: [{ notBefore: "asc" }],
+        take: 15,
+        include: {
+          lead: { select: { id: true, name: true } },
+          template: { select: { approvedName: true, name: true } },
+        },
+      }),
+      prisma.outboundMessage.findMany({
+        where: { status: "FAILED" },
+        orderBy: { updatedAt: "desc" },
+        take: 10,
+        include: { lead: { select: { id: true, name: true } } },
+      }),
+      prisma.botDelivery.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.lead.count({ where: manuallyHandledWhere }),
+    ]);
   const batch = activeBatch(now, cfg);
   const next = nextSendTime(now, cfg);
   const limit = dailyLimit(today, cfg);
@@ -137,13 +100,15 @@ export default async function WhatsAppPage() {
   const botConfigured = Boolean(
     process.env.BOT_WEBHOOK_URL && process.env.BOT_WEBHOOK_SECRET && process.env.BOT_API_KEY,
   );
-  const firstTemplate = templates.find((t) => t.id === settings.firstContactTemplateId);
+  const firstContactMissing = campaigns.some(
+    (c) => c.kind === "META" && c.status === "ACTIVE" && !c.firstContactTemplateId,
+  );
 
   return (
     <>
       <PageHeader
         title="WhatsApp"
-        description="Automatische Erstansprache, Nachfassen und Erinnerungen – gestaffelt, damit die Nummer nicht als Spam auffällt."
+        description="Versand über eure eine WhatsApp-Nummer – gestaffelt, damit sie nicht als Spam auffällt. Die Nachrichten selbst stellt ihr pro Kampagne ein."
       />
       <WhatsAppTabs active="sending" />
 
@@ -229,9 +194,9 @@ export default async function WhatsAppPage() {
               Ohne ihn wird nichts verschickt (<code>npm run worker</code>).
             </p>
           )}
-          {!firstTemplate?.approvedText && (
+          {firstContactMissing && (
             <p className="mb-3 text-sm text-amber-700 dark:text-amber-400">
-              Für den Erstkontakt ist noch kein genehmigtes Template ausgewählt.
+              In mindestens einer aktiven Kampagne ist noch kein Erstkontakt ausgewählt.
             </p>
           )}
           <div className="flex flex-wrap gap-2">
@@ -310,26 +275,12 @@ export default async function WhatsAppPage() {
       </Section>
 
       <Section
-        title="Ablauf nach dem Lead-Formular"
-        description="Welche Nachrichten ein neuer Lead bekommt – und wann der Bot übernimmt."
+        title="Erstkontakt"
+        description="Welche Nachrichten ein Lead bekommt, stellt ihr pro Kampagne ein – hier nur, wann der Erstkontakt rausgeht."
       >
-        <Card className="lg:col-span-2">
-          <CardTitle>1. Erstkontakt</CardTitle>
+        <Card>
+          <CardTitle>Zeitpunkt des Erstkontakts</CardTitle>
           <ActionForm action={updateFirstContactSettings} className="space-y-3">
-            <Field label="1. Erstkontakt (Template)" htmlFor="firstContactTemplateId">
-              <Select
-                id="firstContactTemplateId"
-                name="firstContactTemplateId"
-                defaultValue={settings.firstContactTemplateId ?? ""}
-              >
-                <option value="">– keins (kein automatischer Erstkontakt) –</option>
-                {byPurpose("FIRST_CONTACT").map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} {t.approvedText ? "" : "(noch nicht genehmigt)"}
-                  </option>
-                ))}
-              </Select>
-            </Field>
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -362,266 +313,32 @@ export default async function WhatsAppPage() {
             <Button type="submit">Speichern</Button>
           </ActionForm>
         </Card>
-
         <Card>
-          <CardTitle>2. Weitere Erstnachrichten</CardTitle>
+          <CardTitle>Nachrichten pro Kampagne</CardTitle>
           <p className="mb-3 text-sm text-ink-soft">
-            Nach dem Erstkontakt (Nachricht 1) gehen diese Nachrichten nacheinander raus – je nach
-            Einstellung zur nächsten Sendezeit oder direkt nach der Wartezeit (dann gilt die
-            Ruhezeit). Sie gehen immer raus, auch wenn der Kunde schon geantwortet hat. Der Bot
-            antwortet erst nach der letzten. Ohne Einträge antwortet er sofort.
+            Erstnachrichten, Sprachnachricht, Nachfassen, Erinnerungen und Nachrichten nach dem
+            Termin:
           </p>
-          {introSteps.length > 0 && (
-            <ol className="mb-3 divide-y divide-line text-sm">
-              {introSteps.map((s) => (
-                <li key={s.id} className="flex items-center justify-between gap-2 py-2">
-                  <span>
-                    <span className="font-medium">{s.position}.</span>{" "}
-                    {s.atSendTime
-                      ? `frühestens ${s.minDelayMinutes} Min. nach Nachricht ${s.position - 1}, zur nächsten Sendezeit`
-                      : `${s.minDelayMinutes} Min. nach Nachricht ${s.position - 1}, direkt`}{" "}
-                    · <span className="text-ink-soft">{s.template.name}</span>
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <ActionForm action={toggleIntroStepSendTime.bind(null, s.id)}>
-                      <Button type="submit" variant="ghost" className="px-2 py-1 text-xs">
-                        {s.atSendTime ? "Direkt senden" : "Zur Sendezeit"}
-                      </Button>
-                    </ActionForm>
-                    <ActionForm action={deleteIntroStep.bind(null, s.id)}>
-                      <Button type="submit" variant="ghost" className="px-2 py-1 text-xs">
-                        Entfernen
-                      </Button>
-                    </ActionForm>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
-          <ActionForm
-            action={addIntroStep}
-            className="grid grid-cols-[7rem_1fr] items-start gap-2 space-y-0"
-          >
-            <Field label="Nach (Min.)" htmlFor="minDelayMinutes">
-              <Input
-                id="minDelayMinutes"
-                name="minDelayMinutes"
-                type="number"
-                min={0}
-                defaultValue={60}
-              />
-            </Field>
-            <Field label="Template" htmlFor="intro-template">
-              <Select id="intro-template" name="templateId" disabled={!introTemplates.length}>
-                {introTemplates.length === 0 && <option value="">– noch keine Vorlage –</option>}
-                {introTemplates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} {t.approvedText ? "" : "(noch nicht genehmigt)"}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            {introTemplates.length === 0 && (
-              <p className="col-span-2 text-xs text-ink-soft">
-                Noch keine Vorlage für Erstkontakt oder Nachfassen – zuerst unter „Texte
-                (Templates)“ anlegen.
-              </p>
-            )}
-            <label className="col-span-2 flex items-center gap-2 text-sm">
-              <input type="checkbox" name="atSendTime" defaultChecked />
-              Zur nächsten Sendezeit senden (sonst direkt nach der Wartezeit)
-            </label>
-            <div className="col-span-2">
-              <Button type="submit" variant="secondary" disabled={!introTemplates.length}>
-                Nachricht {introSteps.length + 2} hinzufügen
-              </Button>
-            </div>
-          </ActionForm>
-        </Card>
-
-        <Card>
-          <CardTitle>3. Nachfassen ohne Antwort</CardTitle>
-          {steps.length === 0 ? (
-            <p className="mb-3 text-sm text-ink-soft">Kein Nachfassen eingerichtet.</p>
-          ) : (
-            <ol className="mb-3 divide-y divide-line text-sm">
-              {steps.map((s) => (
-                <li key={s.id} className="flex items-center justify-between gap-2 py-2">
-                  <span>
-                    <span className="font-medium">{s.position}.</span> {s.delayHours} Std. nach der{" "}
-                    {s.position === 1
-                      ? introSteps.length
-                        ? "letzten Erstnachricht"
-                        : "Erstansprache"
-                      : "vorigen Nachricht"}{" "}
-                    · <span className="text-ink-soft">{s.template.name}</span>
-                  </span>
-                  <ActionForm action={deleteFollowUpStep.bind(null, s.id)}>
-                    <Button type="submit" variant="ghost" className="px-2 py-1 text-xs">
-                      Entfernen
-                    </Button>
-                  </ActionForm>
-                </li>
-              ))}
-            </ol>
-          )}
-          <p className="mb-3 text-xs text-ink-soft">
-            Antwortet der Kunde, entfallen alle weiteren Schritte. Nachfass-Nachrichten gehen
-            ebenfalls nur zu den Sendezeiten raus.
-          </p>
-          <ActionForm
-            action={addFollowUpStep}
-            className="grid grid-cols-[7rem_1fr] items-end gap-2 space-y-0"
-          >
-            <Field label="Nach (Std.)" htmlFor="delayHours">
-              <Input id="delayHours" name="delayHours" type="number" min={1} defaultValue={24} />
-            </Field>
-            <Field label="Template" htmlFor="follow-template">
-              <Select id="follow-template" name="templateId">
-                {byPurpose("FOLLOW_UP").map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <div className="col-span-2">
-              <Button type="submit" variant="secondary">
-                Schritt hinzufügen
-              </Button>
-            </div>
-          </ActionForm>
-        </Card>
-      </Section>
-
-      <Section title="Termine" description="Erinnerungen vor und Nachrichten nach der Beratung.">
-        <Card>
-          <CardTitle>Erinnerungen vor dem Termin</CardTitle>
-          {reminders.length === 0 ? (
-            <p className="mb-3 text-sm text-ink-soft">Keine Erinnerungen eingerichtet.</p>
-          ) : (
-            <ul className="mb-3 divide-y divide-line text-sm">
-              {reminders.map((r) => (
-                <li key={r.id} className="space-y-2 py-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span>
-                      {r.hoursBefore} Std. vorher ·{" "}
-                      <span className="text-ink-soft">
-                        {r.phoneTemplate
-                          ? `Vor Ort: ${r.template.name} · Telefon: ${r.phoneTemplate.name}`
-                          : r.template.name}
-                      </span>
-                    </span>
-                    <ActionForm action={deleteReminderRule.bind(null, r.id)}>
-                      <Button type="submit" variant="ghost" className="px-2 py-1 text-xs">
-                        Entfernen
-                      </Button>
-                    </ActionForm>
-                  </div>
-                  <ActionForm
-                    action={updateReminderPhoneTemplate.bind(null, r.id)}
-                    className="flex flex-wrap items-end gap-2 space-y-0"
-                  >
-                    <Select
-                      name="phoneTemplateId"
-                      defaultValue={r.phoneTemplateId ?? ""}
-                      aria-label={`Erinnerung ${r.hoursBefore} Std. vorher bei Telefonberatung`}
-                      className="w-auto min-w-0 flex-1 text-xs"
-                    >
-                      <option value="">Telefonberatung: gleiche Nachricht</option>
-                      {byPurpose("REMINDER").map((t) => (
-                        <option key={t.id} value={t.id}>
-                          Telefonberatung: {t.name}
-                        </option>
-                      ))}
-                    </Select>
-                    <Button type="submit" variant="secondary" className="px-2 py-1 text-xs">
-                      Speichern
-                    </Button>
-                  </ActionForm>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="mb-3 text-xs text-ink-soft">
-            Erinnerungen gehen pünktlich raus (auch außerhalb der Sendezeiten), halten aber den
-            Abstand ein. Für Telefonberatungen könnt ihr je Erinnerung eine eigene Vorlage wählen
-            (z. B. ohne Adresse, mit „Wir rufen dich an“).
-          </p>
-          <ActionForm
-            action={addReminderRule}
-            className="grid grid-cols-[7rem_1fr] items-end gap-2 space-y-0"
-          >
-            <Field label="Std. vorher" htmlFor="hoursBefore">
-              <Input id="hoursBefore" name="hoursBefore" type="number" min={1} defaultValue={24} />
-            </Field>
-            <Field label="Template" htmlFor="reminder-template">
-              <Select id="reminder-template" name="templateId">
-                {byPurpose("REMINDER").map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <div className="col-span-2">
-              <Field label="Bei Telefonberatung" htmlFor="reminder-phone-template">
-                <Select id="reminder-phone-template" name="phoneTemplateId" defaultValue="">
-                  <option value="">Gleiche Nachricht wie vor Ort</option>
-                  {byPurpose("REMINDER").map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-            <div className="col-span-2">
-              <Button type="submit" variant="secondary">
-                Erinnerung hinzufügen
-              </Button>
-            </div>
-          </ActionForm>
-        </Card>
-
-        <Card className="lg:col-span-2">
-          <CardTitle>Nach dem Termin</CardTitle>
-          {afterRules.length === 0 ? (
-            <p className="mb-3 text-sm text-ink-soft">
-              Keine Nachrichten nach dem Termin eingerichtet.
-            </p>
-          ) : (
-            <ul className="mb-3 divide-y divide-line text-sm">
-              {afterRules.map((r) => (
-                <li key={r.id} className="flex items-center justify-between gap-2 py-2">
-                  <span>
-                    {r.hoursAfter === 0 ? "Direkt" : `${r.hoursAfter} Std.`} nach{" "}
-                    {(SESSION_CONDITIONS as readonly string[]).includes(r.condition)
-                      ? "dem Tattoo-Termin"
-                      : "der Beratung"}{" "}
-                    · {AFTER_CONDITION_LABELS[r.condition]} ·{" "}
-                    <span className="text-ink-soft">{r.template.name}</span>
-                  </span>
-                  <ActionForm action={deleteAfterRule.bind(null, r.id)}>
-                    <Button type="submit" variant="ghost" className="px-2 py-1 text-xs">
-                      Entfernen
-                    </Button>
-                  </ActionForm>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="mb-3 text-xs text-ink-soft">
-            Wahlweise nach dem Beratungstermin (je nach Ergebnis) oder nach einem Tattoo-Termin (je
-            nach Erscheinen), z. B. Pflegehinweise oder die Bitte um eine Bewertung. Gesendet wird
-            zu den Sendezeiten und innerhalb der Limits. Passt das Ergebnis beim Versand nicht mehr
-            (z. B. korrigiert), entfällt die Nachricht; mehr als 7 Tage überfällige Nachrichten
-            werden nicht mehr verschickt.
-          </p>
-          <AfterRuleForm
-            action={addAfterRule}
-            templates={byPurpose("AFTER_CONSULTATION").map((t) => ({ id: t.id, name: t.name }))}
-          />
+          <ul className="divide-y divide-line text-sm">
+            {campaigns.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-2 py-2">
+                <Link
+                  href={`/campaigns/${c.id}?tab=nachrichten`}
+                  className="font-medium hover:underline"
+                >
+                  {c.name}
+                </Link>
+                <span className="text-xs text-ink-soft">
+                  {c.kind === "DIRECT"
+                    ? "nur Erinnerungen und nach dem Termin"
+                    : c.firstContactTemplateId
+                      ? "Erstkontakt eingerichtet"
+                      : "kein Erstkontakt"}
+                  {c.status !== "ACTIVE" && c.kind !== "DIRECT" && " · nicht aktiv"}
+                </span>
+              </li>
+            ))}
+          </ul>
         </Card>
       </Section>
 
@@ -639,7 +356,8 @@ export default async function WhatsAppPage() {
               <p>
                 Der Bot beantwortet Kundennachrichten über die Bot-Schnittstelle. Sobald jemand im
                 Chat selbst antwortet, schaltet er sich dort ab; pro Chat lässt er sich auf der
-                Lead-Seite ein- und ausschalten.
+                Lead-Seite ein- und ausschalten. Ist der Bot überall aus, geht jede Kundenantwort
+                sofort als Übergabe an euch (Meldung in der App und Push).
               </p>
               <p>
                 Anbindung:{" "}
@@ -654,7 +372,9 @@ export default async function WhatsAppPage() {
             <ActionForm
               action={setBotGloballyEnabled.bind(null, !settings.botGloballyEnabled)}
               confirm={
-                settings.botGloballyEnabled ? "Bot wirklich für alle Chats ausschalten?" : undefined
+                settings.botGloballyEnabled
+                  ? "Bot wirklich für alle Chats ausschalten? Kundenantworten gehen dann direkt an euch."
+                  : undefined
               }
             >
               <Button type="submit" variant={settings.botGloballyEnabled ? "danger" : "primary"}>

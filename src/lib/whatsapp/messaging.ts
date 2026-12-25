@@ -10,6 +10,8 @@ import type {
   PrismaClient,
 } from "@/generated/prisma/client";
 import { DEFAULT_TIME_ZONE, localDateOf, startOfLocalDay } from "../time";
+import { setBotEnabled } from "../bot/state";
+import { messageStillWanted, planAutomations } from "../messages/sending";
 import { classifyError, WhatsAppApiError, type WhatsAppClient } from "./client";
 import {
   compileTemplate,
@@ -20,6 +22,7 @@ import {
 import {
   activeBatch,
   bulkDecision,
+  customerMessageDecision,
   immediateDecision,
   parseSendTimes,
   randomGapMs,
@@ -47,6 +50,10 @@ const BULK_KINDS: OutboundKind[] = [
   "FOLLOW_UP",
   "AFTER_CONSULTATION",
 ];
+/** Messages to customers outside the campaigns: not part of the daily/batch limits. */
+const CUSTOMER_KINDS: OutboundKind[] = ["BROADCAST", "AUTOMATION"];
+/** Messages that only go out while the lead's campaign is active. */
+const OPENING_KINDS: OutboundKind[] = ["FIRST_CONTACT", "INTRO_MESSAGE", "FOLLOW_UP"];
 /** Further opening messages are only planned for first contacts younger than this. */
 const INTRO_MAX_AGE_MS = 7 * 24 * HOUR;
 /** Lead statuses in which opening messages still go out (also after a reply). */
@@ -88,9 +95,16 @@ const OPT_OUT_WORDS = new Set(["stop", "stopp", "abmelden", "keine nachrichten",
  * After the opening messages were changed: drops the ones planned but not yet sent, so the
  * worker plans them again with the new steps, delays and send-time setting.
  */
-export async function replanQueuedIntroMessages(prisma: Pick<PrismaClient, "outboundMessage">) {
+export async function replanQueuedIntroMessages(
+  prisma: Pick<PrismaClient, "outboundMessage">,
+  campaignId?: string,
+) {
   const res = await prisma.outboundMessage.deleteMany({
-    where: { kind: "INTRO_MESSAGE", status: "QUEUED" },
+    where: {
+      kind: "INTRO_MESSAGE",
+      status: "QUEUED",
+      ...(campaignId ? { lead: { campaignId } } : {}),
+    },
   });
   return res.count;
 }
@@ -125,6 +139,8 @@ export async function pauseSending(prisma: PrismaClient, reason: string, now = n
 }
 
 const eligibleLead = {
+  // Known customers are clarified by a person (see contacts/known-customer)
+  knownCustomerAt: null,
   whatsappConsent: true,
   phoneValid: true,
   whatsappOptOut: false,
@@ -142,10 +158,29 @@ export async function planMessages(deps: MessagingDeps) {
   let planned = 0;
   let noResponse = 0;
 
+  // Opening messages, follow-ups, reminders and after-consultation messages are set per
+  // campaign (decision of 18.12.2026); paused or archived campaigns get no opening messages
+  // and follow-ups, but reminders and messages after the consultation still go out.
+  const campaigns = await prisma.campaign.findMany({
+    select: {
+      id: true,
+      status: true,
+      firstContactTemplateId: true,
+      introSteps: { orderBy: { position: "asc" } },
+      followUpSteps: { orderBy: { position: "asc" } },
+      reminderRules: true,
+      afterConsultationRules: true,
+    },
+  });
+  const active = campaigns.filter((c) => c.status === "ACTIVE");
+  const introStepsOf = new Map(campaigns.map((c) => [c.id, c.introSteps]));
+
   // 1. First contact for new leads (released at the next send time by the dispatcher)
-  if (settings.firstContactTemplateId) {
+  for (const campaign of active) {
+    if (!campaign.firstContactTemplateId) continue;
     const leads = await prisma.lead.findMany({
       where: {
+        campaignId: campaign.id,
         status: "NEW",
         ...eligibleLead,
         outboundMessages: { none: { kind: "FIRST_CONTACT" } },
@@ -159,7 +194,7 @@ export async function planMessages(deps: MessagingDeps) {
           leadId: l.id,
           kind: "FIRST_CONTACT" as const,
           dedupeKey: `first:${l.id}`,
-          templateId: settings.firstContactTemplateId!,
+          templateId: campaign.firstContactTemplateId!,
           notBefore: now,
         })),
         skipDuplicates: true,
@@ -170,10 +205,11 @@ export async function planMessages(deps: MessagingDeps) {
 
   // 1b. Further opening messages after the first contact, one after the other at send times –
   // always, also when the customer has replied (the bot waits, see waitingForIntroMessages)
-  const introSteps = await prisma.introStep.findMany({ orderBy: { position: "asc" } });
-  if (introSteps.length) {
+  for (const { id: campaignId, introSteps } of active) {
+    if (!introSteps.length) continue;
     const leads = await prisma.lead.findMany({
       where: {
+        campaignId,
         status: { in: [...INTRO_STATUSES] },
         ...eligibleLead,
         firstContactedAt: { gte: new Date(now.getTime() - INTRO_MAX_AGE_MS) },
@@ -210,11 +246,16 @@ export async function planMessages(deps: MessagingDeps) {
   }
 
   // 2. Follow-ups for contacted leads without reply, then "keine Antwort"
-  const steps = await prisma.followUpStep.findMany({ orderBy: { position: "asc" } });
+  const followUpStepsOf = new Map(active.map((c) => [c.id, c.followUpSteps]));
   const contacted = await prisma.lead.findMany({
-    where: { status: "CONTACTED", ...eligibleLead },
+    where: {
+      status: "CONTACTED",
+      ...eligibleLead,
+      campaignId: { in: [...followUpStepsOf.keys()] },
+    },
     select: {
       id: true,
+      campaignId: true,
       outboundMessages: {
         where: { kind: { in: BULK_KINDS } },
         select: { kind: true, step: true, status: true, sentAt: true },
@@ -228,8 +269,13 @@ export async function planMessages(deps: MessagingDeps) {
     const sent = lead.outboundMessages.filter((m) => m.sentAt);
     const first = sent.find((m) => m.kind === "FIRST_CONTACT");
     if (!first?.sentAt) continue;
+    const steps = followUpStepsOf.get(lead.campaignId) ?? [];
     // Follow-ups start after the last opening message
-    const intro = introProgress(introSteps, first.sentAt, lead.outboundMessages);
+    const intro = introProgress(
+      introStepsOf.get(lead.campaignId) ?? [],
+      first.sentAt,
+      lead.outboundMessages,
+    );
     if (intro.pending && now.getTime() - first.sentAt.getTime() < INTRO_MAX_AGE_MS) continue;
     let previous = intro.lastSentAt;
     let done = true;
@@ -273,21 +319,29 @@ export async function planMessages(deps: MessagingDeps) {
     }
   }
 
-  // 3. Reminders before consultations
-  const rules = await prisma.reminderRule.findMany();
+  // 3. Reminders before consultations (rules of the lead's campaign)
+  const rulesOf = new Map(campaigns.map((c) => [c.id, c.reminderRules]));
+  const allRules = campaigns.flatMap((c) => c.reminderRules);
   const skipPhoneDay = await phoneSkipsDayReminder(prisma);
-  if (rules.length) {
-    const maxHours = Math.max(...rules.map((r) => r.hoursBefore));
+  if (allRules.length) {
+    const maxHours = Math.max(...allRules.map((r) => r.hoursBefore));
     const consultations = await prisma.consultation.findMany({
       where: {
         status: "SCHEDULED",
         startsAt: { gt: now, lte: new Date(now.getTime() + maxHours * HOUR) },
         lead: eligibleLead,
       },
-      select: { id: true, leadId: true, startsAt: true, createdAt: true, mode: true },
+      select: {
+        id: true,
+        leadId: true,
+        startsAt: true,
+        createdAt: true,
+        mode: true,
+        lead: { select: { campaignId: true } },
+      },
     });
     const data = consultations.flatMap((c) =>
-      rules.flatMap((r) => {
+      (rulesOf.get(c.lead.campaignId) ?? []).flatMap((r) => {
         if (skipsReminder(c.mode, r.hoursBefore, skipPhoneDay)) return [];
         const sendAt = new Date(c.startsAt.getTime() - r.hoursBefore * HOUR);
         // Not yet due, or booked after the reminder time (e.g. booked 1 h before the appointment)
@@ -311,7 +365,7 @@ export async function planMessages(deps: MessagingDeps) {
   }
 
   // 4. Messages after the consultation (depending on the outcome)
-  const allAfterRules = await prisma.afterConsultationRule.findMany();
+  const allAfterRules = campaigns.flatMap((c) => c.afterConsultationRules);
   const afterRules = allAfterRules.filter((r) => !isSessionCondition(r.condition));
   const sessionRules = allAfterRules.filter((r) => isSessionCondition(r.condition));
   if (afterRules.length) {
@@ -323,10 +377,18 @@ export async function planMessages(deps: MessagingDeps) {
         endsAt: { lte: now, gte: new Date(now.getTime() - maxHours * HOUR - AFTER_MAX_LATE_MS) },
         lead: eligibleLead,
       },
-      select: { id: true, leadId: true, endsAt: true, status: true, tattooBooked: true },
+      select: {
+        id: true,
+        leadId: true,
+        endsAt: true,
+        status: true,
+        tattooBooked: true,
+        lead: { select: { campaignId: true } },
+      },
     });
     const data = recent.flatMap((c) =>
       afterRules.flatMap((r) => {
+        if (r.campaignId !== c.lead.campaignId) return [];
         const due = new Date(c.endsAt.getTime() + r.hoursAfter * HOUR);
         if (due > now || now.getTime() - due.getTime() > AFTER_MAX_LATE_MS) return [];
         if (!matchesAfterCondition(r.condition, c)) return [];
@@ -367,11 +429,12 @@ export async function planMessages(deps: MessagingDeps) {
         attendance: true,
         attendanceRecordedAt: true,
         cancelled: true,
-        consultation: { select: { leadId: true } },
+        consultation: { select: { leadId: true, lead: { select: { campaignId: true } } } },
       },
     });
     const data = sessions.flatMap((s) =>
       sessionRules.flatMap((r) => {
+        if (r.campaignId !== s.consultation.lead.campaignId) return [];
         if (!matchesSessionCondition(r.condition, s)) return [];
         // Without a time slot the session counts as ended when attendance was recorded
         const base = s.endsAt ?? s.attendanceRecordedAt!;
@@ -460,6 +523,7 @@ export async function templateValues(
     Name: lead.name,
     Studio: app?.studioName || "unser Studio",
   };
+  if (!outbound.consultationId) values.Tätowierer = "unser Team";
   if (outbound.consultationId) {
     const c = await deps.prisma.consultation.findUniqueOrThrow({
       where: { id: outbound.consultationId },
@@ -508,12 +572,26 @@ async function stillApplicable(
     consultationId: string | null;
     dedupeKey: string;
     afterRuleId?: string | null;
+    broadcastId?: string | null;
+    automationId?: string | null;
   },
   now: Date,
 ): Promise<boolean> {
-  const lead = await prisma.lead.findUnique({ where: { id: o.leadId } });
+  // Customers gave consent in person (no form consent); the contact is checked instead
+  if (o.kind === "BROADCAST" || o.kind === "AUTOMATION") {
+    const l = await prisma.lead.findUnique({ where: { id: o.leadId } });
+    if (!l || !l.phoneValid || l.whatsappOptOut || !l.phoneE164) return false;
+    return messageStillWanted(prisma, o, now);
+  }
+  const lead = await prisma.lead.findUnique({
+    where: { id: o.leadId },
+    include: { campaign: { select: { status: true } } },
+  });
   if (!lead || !lead.whatsappConsent || !lead.phoneValid || lead.whatsappOptOut || !lead.phoneE164)
     return false;
+  // Campaign paused or archived since planning: no more opening messages or follow-ups
+  if (OPENING_KINDS.includes(o.kind) && lead.campaign.status !== "ACTIVE") return false;
+  if (OPENING_KINDS.includes(o.kind) && lead.knownCustomerAt) return false;
   if (o.kind === "FIRST_CONTACT") return lead.status === "NEW";
   if (o.kind === "INTRO_MESSAGE")
     return (INTRO_STATUSES as readonly string[]).includes(lead.status);
@@ -582,18 +660,26 @@ export async function dispatchMessages(deps: MessagingDeps): Promise<DispatchRes
     const immediate = settings.firstContactImmediate;
     const batchKinds = immediate ? BULK_KINDS.filter((k) => k !== "FIRST_CONTACT") : BULK_KINDS;
     // Opening messages that go out right after their delay instead of at send times
-    const directSteps = (
-      await prisma.introStep.findMany({ where: { atSendTime: false }, select: { position: true } })
-    ).map((st) => st.position);
+    const directSteps = await prisma.introStep.findMany({
+      where: { atSendTime: false },
+      select: { position: true, campaignId: true },
+    });
+    const directIntro: Prisma.OutboundMessageWhereInput[] = directSteps.map((st) => ({
+      kind: "INTRO_MESSAGE" as const,
+      step: st.position,
+      lead: { campaignId: st.campaignId },
+    }));
     const direct: Prisma.OutboundMessageWhereInput[] = [
       ...(immediate ? [{ kind: "FIRST_CONTACT" as const }] : []),
-      ...(directSteps.length
-        ? [{ kind: "INTRO_MESSAGE" as const, step: { in: directSteps } }]
-        : []),
+      ...directIntro,
     ];
     const [sentToday, sentInBatch] = await Promise.all([
       prisma.outboundMessage.count({
-        where: { status: "SENT", sentAt: { gte: startOfLocalDay(localDateOf(now, tz), tz) } },
+        where: {
+          status: "SENT",
+          kind: { notIn: CUSTOMER_KINDS },
+          sentAt: { gte: startOfLocalDay(localDateOf(now, tz), tz) },
+        },
       }),
       batch
         ? prisma.outboundMessage.count({
@@ -601,9 +687,7 @@ export async function dispatchMessages(deps: MessagingDeps): Promise<DispatchRes
               status: "SENT",
               kind: { in: batchKinds },
               sentAt: { gte: batch.start },
-              ...(directSteps.length
-                ? { NOT: { kind: "INTRO_MESSAGE", step: { in: directSteps } } }
-                : {}),
+              ...(directIntro.length ? { NOT: { OR: directIntro } } : {}),
             },
           })
         : Promise.resolve(0),
@@ -645,11 +729,14 @@ export async function dispatchMessages(deps: MessagingDeps): Promise<DispatchRes
       {
         filter: {
           kind: { in: batchKinds },
-          ...(directSteps.length
-            ? { NOT: { kind: "INTRO_MESSAGE" as const, step: { in: directSteps } } }
-            : {}),
+          ...(directIntro.length ? { NOT: { OR: directIntro } } : {}),
         },
         decide: () => bulkDecision(now, cfg, counters),
+      },
+      // Last: campaign messages always go first
+      {
+        filter: { kind: { in: CUSTOMER_KINDS } },
+        decide: () => customerMessageDecision(now, cfg, counters),
       },
     ];
     let next: Awaited<ReturnType<typeof queued>> = null;
@@ -738,6 +825,9 @@ export async function dispatchMessages(deps: MessagingDeps): Promise<DispatchRes
           data: { nextSendAllowedAt: gapUntil },
         }),
       ]);
+      // Replies of customers to broadcasts/automations go to the team, not to the booking bot
+      if (next.kind === "BROADCAST" || next.kind === "AUTOMATION")
+        await setBotEnabled(prisma, lead.id, false, { reason: "CUSTOMER_MESSAGE", now });
       result.sent++;
     } catch (err) {
       const code = err instanceof WhatsAppApiError ? err.code : null;
@@ -814,6 +904,8 @@ export async function runMessagingWorker(deps: MessagingDeps) {
   if (lease.count === 0) return { skipped: true as const };
   try {
     const planning = await planMessages(deps);
+    const automations = await planAutomations(deps.prisma, now);
+    if (automations) console.log(`[whatsapp] ${automations} automation message(s) planned`);
     const dispatch = await dispatchMessages(deps);
     return { skipped: false as const, ...planning, ...dispatch };
   } finally {
@@ -907,19 +999,18 @@ export async function waitingForIntroMessages(
   leadId: string,
   now = new Date(),
 ) {
-  const [lead, steps] = await Promise.all([
-    prisma.lead.findUnique({
-      where: { id: leadId },
-      select: {
-        whatsappOptOut: true,
-        outboundMessages: {
-          where: { kind: { in: ["FIRST_CONTACT", "INTRO_MESSAGE"] } },
-          select: { kind: true, step: true, status: true, sentAt: true },
-        },
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: {
+      whatsappOptOut: true,
+      campaign: { select: { status: true, introSteps: { orderBy: { position: "asc" } } } },
+      outboundMessages: {
+        where: { kind: { in: ["FIRST_CONTACT", "INTRO_MESSAGE"] } },
+        select: { kind: true, step: true, status: true, sentAt: true },
       },
-    }),
-    prisma.introStep.findMany({ orderBy: { position: "asc" } }),
-  ]);
+    },
+  });
+  const steps = lead?.campaign.status === "ACTIVE" ? lead.campaign.introSteps : [];
   if (!lead || lead.whatsappOptOut || !steps.length) return false;
   const first = lead.outboundMessages.find(
     (m) => m.kind === "FIRST_CONTACT" && m.status === "SENT" && m.sentAt,

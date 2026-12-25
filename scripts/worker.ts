@@ -18,6 +18,7 @@ import { deliverBotEvents, deliveryConfigFromEnv } from "../src/lib/bot/deliveri
 import { brainConfigFromEnv, createBrainClient } from "../src/lib/bot/brain";
 import { BOT_EVENT, processBotInbox } from "../src/lib/bot/inbox";
 import { processBotNudges } from "../src/lib/bot/nudge";
+import { linkLeadsWithoutContact } from "../src/lib/contacts/contacts";
 import { createPushSender } from "../src/lib/push";
 import { purgeStaleLeads } from "../src/lib/leads/retention";
 import { notifyDueFollowUps } from "../src/lib/outcomes/follow-up";
@@ -182,6 +183,13 @@ async function tick() {
       fail("media", err);
     }
   try {
+    // Safety net: every inquiry belongs to a contact (same number = same person)
+    const linked = await linkLeadsWithoutContact(prisma);
+    if (linked) console.info(`[worker] linked ${linked} inquiries to contacts`);
+  } catch (err) {
+    fail("contacts", err);
+  }
+  try {
     const followUps = await notifyDueFollowUps(prisma, push);
     if (followUps) console.info(`[worker] follow-up reminders: ${followUps}`);
   } catch (err) {
@@ -226,6 +234,7 @@ async function tick() {
         prisma,
         fetcher: createLeadFetcher(),
         defaultCountry: defaultPhoneCountry(),
+        push,
       });
       if (retried.length) console.info("[worker] retried Meta lead fetches:", retried);
     } catch (err) {

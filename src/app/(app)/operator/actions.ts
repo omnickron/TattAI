@@ -173,9 +173,7 @@ export async function createStudioAdmin(
       name,
       email,
       role: "ADMIN",
-      ...(tattoos
-        ? { tattooerProfile: { create: { fairnessShare: { create: { weight: 1 } } } } }
-        : {}),
+      ...(tattoos ? { tattooerProfile: { create: {} } } : {}),
     },
   });
   revalidatePath("/operator", "layout");
@@ -238,11 +236,11 @@ export async function setAdminTattoos(userId: string): Promise<ActionState> {
   if (!target || target.role !== "ADMIN") return { ok: false, message: "Admin nicht gefunden." };
   if (target.tattooerProfile) return { ok: true, message: "Tätowiert bereits." };
   await prisma.tattooerProfile.create({
-    data: { userId, fairnessShare: { create: { weight: 1 } } },
+    data: { userId },
   });
   revalidatePath("/operator", "layout");
   revalidatePath("/admin/tattooers");
-  revalidatePath("/admin/fairness");
+  revalidatePath("/campaigns", "layout");
   return {
     ok: true,
     message: `${target.name} tätowiert jetzt auch – Farbe unter Tätowierer, Verfügbarkeit selbst pflegen.`,

@@ -3,6 +3,11 @@ import type { CountryCode } from "libphonenumber-js";
 import { mapMetaLead } from "../meta/map-lead";
 import type { LeadgenChangeValue, MetaLeadFetcher, MetaWebhookPayload } from "../meta/types";
 import { getConsentSettings } from "../settings";
+import { contactIdFor } from "@/lib/contacts/contacts";
+import { knownCustomerFields, stopOlderOpenings } from "@/lib/contacts/known-customer";
+import { handOverChat } from "../bot/handover";
+import type { PushSender } from "../push";
+import { campaignForForm } from "../campaigns/campaigns";
 
 export const META_LEADGEN_PROVIDER = "meta_leadgen";
 export const MAX_ATTEMPTS = 8;
@@ -12,6 +17,8 @@ export interface IngestDeps {
   fetcher: MetaLeadFetcher;
   defaultCountry: CountryCode;
   now?: () => Date;
+  /** Notifies the team about inquiries of known customers */
+  push?: PushSender;
 }
 
 export type ProcessResult = "created" | "duplicate" | "skipped" | "failed";
@@ -90,13 +97,21 @@ export async function processWebhookEvent(
       const data = await fetcher.fetchLead(leadgenId);
       const consent = await getConsentSettings(prisma);
       const mapped = mapMetaLead(data, consent, defaultCountry);
+      const metaFormId = data.form_id ?? change.form_id ?? null;
+      const campaignId = await campaignForForm(prisma, metaFormId);
+      // Same number = same person: the inquiry joins the existing contact
+      const contactId = await contactIdFor(prisma, mapped);
+      // Had an appointment before: a person clarifies the new inquiry, nothing automatic
+      const known = await knownCustomerFields(prisma, contactId, now());
       try {
-        await prisma.lead.create({
+        const lead = await prisma.lead.create({
           data: {
             source: "META_LEAD_AD",
+            campaignId,
+            contactId,
             metaLeadId: leadgenId,
             metaPageId: change.page_id ?? null,
-            metaFormId: data.form_id ?? change.form_id ?? null,
+            metaFormId,
             metaCampaignId: data.campaign_id ?? null,
             metaCampaignName: data.campaign_name ?? null,
             metaAdsetId: data.adset_id ?? change.adgroup_id ?? null,
@@ -107,9 +122,20 @@ export async function processWebhookEvent(
             ...mapped,
             status: mapped.phoneValid ? "NEW" : "INVALID",
             rawPayload: data as unknown as Prisma.InputJsonValue,
+            ...known,
           },
+          select: { id: true, campaign: { select: { name: true } } },
         });
         result = "created";
+        await stopOlderOpenings(prisma, lead.id);
+        if (known)
+          await handOverChat(
+            { prisma, push: deps.push },
+            lead.id,
+            `Bestandskunde hat erneut angefragt (Kampagne „${lead.campaign.name}“) – keine automatischen Nachrichten, bitte selbst melden.`,
+            now(),
+            { keepBot: true },
+          );
       } catch (err) {
         // A concurrent worker created the same lead in the meantime.
         if (!isUniqueViolation(err)) throw err;

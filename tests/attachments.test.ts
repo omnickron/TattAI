@@ -73,7 +73,6 @@ beforeEach(async () => {
       tattooerProfile: {
         create: {
           googleConnectedAt: new Date(),
-          fairnessShare: { create: { weight: 1 } },
           availabilityRules: { create: [{ weekday: 1, startMinute: 600, endMinute: 720 }] },
         },
       },

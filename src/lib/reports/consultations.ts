@@ -86,9 +86,7 @@ export async function loadConsultationStats(
         lt: startOfLocalDay(addDays(opts.to, 1), tz),
       },
       ...(opts.tattooerId ? { tattooerId: opts.tattooerId } : {}),
-      ...(opts.campaign
-        ? { lead: { metaCampaignId: opts.campaign === "none" ? null : opts.campaign } }
-        : {}),
+      ...(opts.campaign ? { lead: { campaignId: opts.campaign } } : {}),
     },
     select: {
       status: true,

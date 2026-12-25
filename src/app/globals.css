@@ -9,8 +9,9 @@
   --ink: #18181b;
   --ink-soft: #6b6f76;
   --accent: #b4532a;
-  /* single-series chart color (validated against the light surface) */
+  /* chart series colors (validated as a pair against the light surface, CVD-safe) */
   --chart-1: #2a78d6;
+  --chart-2: #e0742c;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -23,6 +24,7 @@
     --ink-soft: #9da1a8;
     --accent: #e07a4f;
     --chart-1: #3987e5;
+    --chart-2: #e76624;
   }
 }
 
@@ -35,6 +37,7 @@
   --color-ink-soft: var(--ink-soft);
   --color-accent: var(--accent);
   --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }

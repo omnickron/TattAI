@@ -20,9 +20,20 @@ export type NavIcon =
   | "bot"
   | "settings"
   | "operator"
-  | "phone";
+  | "phone"
+  | "campaigns"
+  | "messages"
+  | "orders";
 
-export type NavItem = { href: string; label: string; icon: NavIcon; badge?: number };
+export type NavChild = { href: string; label: string; muted?: boolean };
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: NavIcon;
+  badge?: number;
+  // Sub-pages listed under the item (e.g. the single campaigns)
+  children?: NavChild[];
+};
 export type NavGroup = { label?: string; items: NavItem[] };
 
 /** Simple 24px line icons (stroke = currentColor). */
@@ -87,7 +98,21 @@ const ICONS: Record<NavIcon, ReactNode> = {
   operator: (
     <path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6zM9 12l2 2 4-4" />
   ),
+  campaigns: (
+    <>
+      <path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+    </>
+  ),
   whatsapp: <path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z" />,
+  messages: <path d="M4 5h16v11H8l-4 4zM8 9h8M8 12h5" />,
+  orders: (
+    <>
+      <path d="M3 4h2l2.4 11h10.2L20 7H6.2" />
+      <circle cx="9" cy="19.5" r="1.5" />
+      <circle cx="17" cy="19.5" r="1.5" />
+    </>
+  ),
   settings: (
     <>
       <circle cx="12" cy="12" r="3" />
@@ -152,6 +177,32 @@ function NavList({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () =
                       </span>
                     ) : null}
                   </Link>
+                  {item.children && item.children.length > 0 && (
+                    <ul className="mb-1 ml-[21px] mt-0.5 space-y-0.5 border-l border-line pl-3">
+                      {item.children.map((c) => {
+                        const childActive = isActive(pathname, c.href);
+                        return (
+                          <li key={c.href}>
+                            <Link
+                              href={c.href}
+                              onClick={onNavigate}
+                              aria-current={childActive ? "page" : undefined}
+                              className={cn(
+                                "block truncate rounded-md px-2 py-1.5 text-[13px]",
+                                childActive
+                                  ? "bg-muted font-medium text-ink"
+                                  : c.muted
+                                    ? "text-ink-soft/70 hover:bg-muted/70 hover:text-ink"
+                                    : "text-ink-soft hover:bg-muted/70 hover:text-ink",
+                              )}
+                            >
+                              {c.label}
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </li>
               );
             })}

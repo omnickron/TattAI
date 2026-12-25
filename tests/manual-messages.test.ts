@@ -101,7 +101,7 @@ describe("new messages from contacts handled by hand", () => {
     expect(push.sent[0].payload).toMatchObject({
       title: "Neue Nachricht von Lena",
       body: "Hallo, noch eine Frage",
-      url: `/leads/${l.id}#chat`,
+      url: `/leads/${l.id}?tab=kontakt#chat`,
     });
     // Shown in the app: for admins and the tattooer, not for others
     expect(await loadManualUnread(prisma, { isAdmin: true, tattooerId: null })).toHaveLength(1);

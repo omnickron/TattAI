@@ -28,6 +28,8 @@ model User {
   lastLoginAt         DateTime?
   // Admins: push for every booked/moved/cancelled consultation (false = only their own)
   pushAllAppointments Boolean   @default(true)
+  // Page the app opens on (installed app, login): overview or calendar
+  startPage           StartPage @default(OVERVIEW)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -37,6 +39,13 @@ model User {
   botDisabledLeads  Lead[]             @relation("BotDisabledBy")
   contentItems      ContentItem[]
   pushSubscriptions PushSubscription[]
+  orderItems        OrderItem[]        @relation("OrderItemCreatedBy")
+  orderItemsDone    OrderItem[]        @relation("OrderItemDoneBy")
+}
+
+enum StartPage {
+  OVERVIEW
+  CALENDAR
 }
 
 enum CalendarProvider {
@@ -82,7 +91,9 @@ model TattooerProfile {
   availabilityRules      AvailabilityRule[]
   availabilityExceptions AvailabilityException[]
   consultations          Consultation[]
-  fairnessShare          FairnessShare?
+  fairnessShares         FairnessShare[]
+  favoriteOf             Contact[]
+  assignedLeads          Lead[]                  @relation("AssignedLeads")
 }
 
 // Recurring weekly availability, in local time (Europe/Berlin).
@@ -145,9 +156,132 @@ enum LeadStatus {
   OPTED_OUT // gestoppt: customer opted out of WhatsApp (STOP) before a consultation
 }
 
+enum CampaignKind {
+  META // fed by Meta lead forms
+  DIRECT // "Ohne Kampagne": contacts created by hand (system row, id "direct")
+}
+
+enum CampaignStatus {
+  ACTIVE
+  PAUSED // new leads are stored, but get no automatic messages
+  ARCHIVED // finished; kept for the report
+}
+
+/// A marketing campaign (decision of 18.12.2026). Leads come in through the Meta lead forms
+/// assigned to it; the opening messages, bot notes and fairness live on the campaign.
+model Campaign {
+  id          String         @id @default(cuid())
+  name        String
+  kind        CampaignKind   @default(META)
+  status      CampaignStatus @default(ACTIVE)
+  description String?
+  // Leads from Meta forms that no campaign claims yet land here (exactly one campaign)
+  isFallback  Boolean        @default(false)
+
+  // Opening messages (Erstnachrichten): first contact template, further steps in IntroStep
+  firstContactTemplateId String?
+  firstContactTemplate   WhatsAppTemplate? @relation("CampaignFirstContact", fields: [firstContactTemplateId], references: [id], onDelete: SetNull)
+  // Voice memo sent automatically when a customer replies for the first time (null = off)
+  firstReplyVoiceMemoId  String?
+  firstReplyVoiceMemo    VoiceMemo?        @relation(fields: [firstReplyVoiceMemoId], references: [id], onDelete: SetNull)
+  // Extra knowledge for the bot in chats of this campaign (on top of the studio knowledge)
+  botNotes               String?
+  // false: the bot never answers in this campaign; every customer reply goes to the team
+  botEnabled             Boolean           @default(true)
+  // Fairness: evaluation window; only consultations of this campaign count
+  fairnessWindowDays     Int               @default(28)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  forms                  CampaignForm[]
+  leads                  Lead[]
+  introSteps             IntroStep[]
+  followUpSteps          FollowUpStep[]
+  reminderRules          ReminderRule[]
+  afterConsultationRules AfterConsultationRule[]
+  fairnessShares         FairnessShare[]
+}
+
+/// Meta lead form -> campaign. Unknown forms are added to the fallback campaign automatically.
+model CampaignForm {
+  metaFormId   String   @id
+  campaignId   String
+  campaign     Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  // Name of the form at Meta (if known) or a label the admin gave it
+  label        String?
+  // Added automatically because a lead came in through an unassigned form
+  autoAssigned Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@index([campaignId])
+}
+
+/// Interest in more tattoos (Kundenkarte)
+enum TattooInterest {
+  YES
+  MAYBE
+  NO
+}
+
+/// A person (decision of 18.12.2026). Every form inquiry is a Lead ("Anfrage") of the contact,
+/// in its campaign; inquiries with the same phone number belong to the same contact.
+model Contact {
+  id                 String           @id @default(cuid())
+  name               String
+  // Same number = same person; contacts without a valid number stay on their own
+  phoneE164          String?          @unique
+  email              String?
+  instagram          String?
+  // Style set by hand (a suggestion comes from the tattoo idea)
+  style              String?
+  moreTattoos        TattooInterest?
+  // Favourite tattooer set by hand (otherwise the one with the most sessions is shown)
+  favoriteTattooerId String?
+  favoriteTattooer   TattooerProfile? @relation(fields: [favoriteTattooerId], references: [id], onDelete: SetNull)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  leads  Lead[]
+  photos ContactPhoto[]
+  groups ContactGroupMember[]
+}
+
+/// Photos on the Kundenkarte (e.g. the finished tattoo). Private storage, served only to the
+/// admin and tattooers who see one of the contact's inquiries.
+model ContactPhoto {
+  id           String   @id @default(cuid())
+  contactId    String
+  contact      Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  // Relative to MEDIA_STORAGE_DIR
+  storagePath  String
+  mimeType     String
+  sizeBytes    Int
+  caption      String?
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  @@index([contactId])
+}
+
 model Lead {
   id     String     @id @default(cuid())
   source LeadSource
+
+  // The person this inquiry belongs to (set on creation; the worker links leftovers)
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  // Inquiry of a person who already had an appointment (decision of 19.12.2026): no opening
+  // messages, bot paused; the responsible tattooer (or the admins) clarify it by hand
+  knownCustomerAt    DateTime?
+  // Tattooer who handles this inquiry without an own consultation yet (sees it, gets the push)
+  assignedTattooerId String?
+  assignedTattooer   TattooerProfile? @relation("AssignedLeads", fields: [assignedTattooerId], references: [id], onDelete: SetNull)
+
+  // Campaign of this inquiry ("direct" = Ohne Kampagne)
+  campaignId String   @default("direct")
+  campaign   Campaign @relation(fields: [campaignId], references: [id])
 
   // Meta Lead Ads metadata
   metaLeadId       String?   @unique
@@ -239,6 +373,8 @@ model Lead {
 
   @@index([status])
   @@index([createdAt])
+  @@index([campaignId])
+  @@index([contactId])
   @@index([metaCampaignId])
   @@index([phoneE164])
 }
@@ -422,18 +558,17 @@ model TattooBooking {
 // Fairness (phase 2)
 // ---------------------------------------------------------------------------
 
-model FairnessConfig {
-  id         Int      @id @default(1)
-  windowDays Int      @default(28)
-  updatedAt  DateTime @updatedAt
-}
-
+// Share of a tattooer in one campaign (missing row = weight 1)
 model FairnessShare {
-  tattooerId String          @id
+  campaignId String
+  campaign   Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  tattooerId String
   tattooer   TattooerProfile @relation(fields: [tattooerId], references: [id], onDelete: Cascade)
   // Raw weight; shares are normalised to 100 % across active tattooers on read.
   weight     Float           @default(1)
   updatedAt  DateTime        @updatedAt
+
+  @@id([campaignId, tattooerId])
 }
 
 // ---------------------------------------------------------------------------
@@ -504,6 +639,8 @@ enum TemplatePurpose {
   AFTER_CONSULTATION
   // Sent by hand from the chat when the 24-hour window is closed
   RECONNECT
+  // Broadcasts and automations to customers (Nachrichten)
+  BROADCAST
 }
 
 enum TemplateCategory {
@@ -550,76 +687,81 @@ model WhatsAppTemplate {
   reminderRules    ReminderRule[]          @relation("ReminderTemplate")
   phoneReminders   ReminderRule[]          @relation("ReminderPhoneTemplate")
   afterRules       AfterConsultationRule[]
+  firstContactFor  Campaign[]              @relation("CampaignFirstContact")
   outboundMessages OutboundMessage[]
+  broadcasts       Broadcast[]
+  automations      Automation[]
 
   @@unique([name, language])
 }
 
 // Singleton (id = 1): sending schedule and anti-spam staggering.
 model MessagingSettings {
-  id                      Int        @id @default(1)
-  // Voice memo sent automatically when a customer replies for the first time (null = off)
-  firstReplyVoiceMemoId   String?
-  firstReplyVoiceMemo     VoiceMemo? @relation(fields: [firstReplyVoiceMemoId], references: [id], onDelete: SetNull)
+  id                      Int       @id @default(1)
   // Master switch; nothing is sent while false
-  sendingEnabled          Boolean    @default(false)
+  sendingEnabled          Boolean   @default(false)
   // Set automatically on quality drops / spam-related errors, or manually
   pausedAt                DateTime?
   pausedReason            String?
   // Fixed send times for first contact and follow-ups: [{ weekday: 1-7, time: "HH:MM" }]
-  sendTimes               Json       @default("[]")
+  sendTimes               Json      @default("[]")
   // A batch runs from a send time for at most this long
-  batchWindowMinutes      Int        @default(90)
-  maxPerBatch             Int        @default(15)
-  maxPerDay               Int        @default(40)
+  batchWindowMinutes      Int       @default(90)
+  maxPerBatch             Int       @default(15)
+  maxPerDay               Int       @default(40)
   // Random gap between two messages
-  minGapSeconds           Int        @default(60)
-  maxGapSeconds           Int        @default(180)
+  minGapSeconds           Int       @default(60)
+  maxGapSeconds           Int       @default(180)
   // Warm-up for a new number: start limit, increase per day until maxPerDay
-  warmupStartDate         DateTime?  @db.Date
-  warmupStartPerDay       Int        @default(10)
-  warmupIncreasePerDay    Int        @default(5)
+  warmupStartDate         DateTime? @db.Date
+  warmupStartPerDay       Int       @default(10)
+  warmupIncreasePerDay    Int       @default(5)
   // Lead becomes "keine Antwort" this long after the last follow-up without reply
-  noResponseAfterHours    Int        @default(48)
-  firstContactTemplateId  String?
+  noResponseAfterHours    Int       @default(48)
   // First contact right after the lead comes in (outside quiet hours) instead of at send times
-  firstContactImmediate   Boolean    @default(true)
+  firstContactImmediate   Boolean   @default(true)
   // Quiet hours: no immediate first contact in between (local "HH:MM", e.g. 21:00–08:00)
-  quietHoursEnabled       Boolean    @default(true)
-  quietHoursStart         String     @default("21:00")
-  quietHoursEnd           String     @default("08:00")
+  quietHoursEnabled       Boolean   @default(true)
+  quietHoursStart         String    @default("21:00")
+  quietHoursEnd           String    @default("08:00")
   // Runtime state of the dispatcher
   nextSendAllowedAt       DateTime?
   // Lease so only one worker process dispatches at a time
   workerLeaseUntil        DateTime?
   lastWorkerRunAt         DateTime?
   // Master switch for the chatbot in all chats
-  botGloballyEnabled      Boolean    @default(true)
+  botGloballyEnabled      Boolean   @default(true)
   // Night rest of the bot: messages in between are answered at the end (local "HH:MM")
-  botQuietEnabled         Boolean    @default(true)
-  botQuietStart           String     @default("22:00")
-  botQuietEnd             String     @default("08:00")
+  botQuietEnabled         Boolean   @default(true)
+  botQuietStart           String    @default("22:00")
+  botQuietEnd             String    @default("08:00")
   // Extra random wait before the bot answers (seconds, on top of the short pause for typing)
-  botReplyDelayMinSeconds Int        @default(30)
-  botReplyDelayMaxSeconds Int        @default(120)
-  updatedAt               DateTime   @updatedAt
+  botReplyDelayMinSeconds Int       @default(30)
+  botReplyDelayMaxSeconds Int       @default(120)
+  updatedAt               DateTime  @updatedAt
 }
 
 // Further opening messages after the first contact, in order (position 2, 3, …): each at least
 // minDelayMinutes after the previous one – at the next send time or right away.
 model IntroStep {
   id              String           @id @default(cuid())
-  position        Int              @unique
+  campaignId      String
+  campaign        Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  position        Int
   templateId      String
   template        WhatsAppTemplate @relation(fields: [templateId], references: [id])
   minDelayMinutes Int              @default(60)
   // true: at the next send time after the delay; false: right after the delay (quiet hours apply)
   atSendTime      Boolean          @default(true)
   createdAt       DateTime         @default(now())
+
+  @@unique([campaignId, position])
 }
 
 model FollowUpStep {
   id         String           @id @default(cuid())
+  campaignId String
+  campaign   Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   position   Int
   // Hours after the previous message (first contact or previous follow-up)
   delayHours Int
@@ -627,18 +769,22 @@ model FollowUpStep {
   template   WhatsAppTemplate @relation(fields: [templateId], references: [id])
   createdAt  DateTime         @default(now())
 
-  @@unique([position])
+  @@unique([campaignId, position])
 }
 
 model ReminderRule {
   id              String            @id @default(cuid())
-  hoursBefore     Int               @unique
+  campaignId      String
+  campaign        Campaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  hoursBefore     Int
   templateId      String
   template        WhatsAppTemplate  @relation("ReminderTemplate", fields: [templateId], references: [id])
   // Optional other text for phone consultations (otherwise templateId for all)
   phoneTemplateId String?
   phoneTemplate   WhatsAppTemplate? @relation("ReminderPhoneTemplate", fields: [phoneTemplateId], references: [id])
   createdAt       DateTime          @default(now())
+
+  @@unique([campaignId, hoursBefore])
 }
 
 enum OutboundKind {
@@ -649,6 +795,9 @@ enum OutboundKind {
   FOLLOW_UP
   REMINDER
   AFTER_CONSULTATION
+  // Nachrichten: one-off message to customers, and automations after a tattoo session
+  BROADCAST
+  AUTOMATION
 }
 
 // Which consultations an "after the consultation" message is for
@@ -665,6 +814,8 @@ enum AfterConsultationCondition {
 
 model AfterConsultationRule {
   id         String                     @id @default(cuid())
+  campaignId String
+  campaign   Campaign                   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   hoursAfter Int
   condition  AfterConsultationCondition
   templateId String
@@ -673,7 +824,7 @@ model AfterConsultationRule {
 
   outboundMessages OutboundMessage[]
 
-  @@unique([hoursAfter, condition])
+  @@unique([campaignId, hoursAfter, condition])
 }
 
 enum OutboundStatus {
@@ -695,6 +846,10 @@ model OutboundMessage {
   step           Int                    @default(0)
   afterRuleId    String?
   afterRule      AfterConsultationRule? @relation(fields: [afterRuleId], references: [id], onDelete: SetNull)
+  broadcastId    String?
+  broadcast      Broadcast?             @relation(fields: [broadcastId], references: [id], onDelete: SetNull)
+  automationId   String?
+  automation     Automation?            @relation(fields: [automationId], references: [id], onDelete: SetNull)
   // Uniqueness key: lead (first contact/follow-up) or consultation (reminder)
   dedupeKey      String                 @unique
   // null once the template was deleted (the sent text stays in the chat history)
@@ -713,6 +868,7 @@ model OutboundMessage {
 
   @@index([status, notBefore])
   @@index([leadId])
+  @@index([broadcastId])
 }
 
 // ---------------------------------------------------------------------------
@@ -1064,7 +1220,7 @@ model VoiceMemo {
 
   messages      Message[]
   sends         VoiceMemoSend[]
-  firstReplyFor MessagingSettings[]
+  firstReplyFor Campaign[]
 }
 
 // Automatic voice memo sends (e.g. after the first reply), processed by the worker
@@ -1084,4 +1240,104 @@ model VoiceMemoSend {
   sentAt      DateTime?
 
   @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// Nachrichten: groups, broadcasts, automations (decisions of 18.12.2026)
+// ---------------------------------------------------------------------------
+
+/// Group of contacts: members added by hand, or everyone matching a filter (computed live).
+model ContactGroup {
+  id        String   @id @default(cuid())
+  name      String
+  // null = manual group; otherwise a GroupFilter (see src/lib/messages/groups.ts)
+  filter    Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members     ContactGroupMember[]
+  broadcasts  Broadcast[]
+  automations Automation[]
+}
+
+model ContactGroupMember {
+  groupId   String
+  group     ContactGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  contactId String
+  contact   Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  addedAt   DateTime     @default(now())
+
+  @@id([groupId, contactId])
+  @@index([contactId])
+}
+
+/// One-off template message to customers (only contacts who came to a tattoo session; the
+/// studio asks for consent in person). The recipients are queued when it is sent.
+model Broadcast {
+  id             String            @id @default(cuid())
+  name           String
+  // null = all customers
+  groupId        String?
+  group          ContactGroup?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  // null once the text was deleted (the sent messages stay in the chats)
+  templateId     String?
+  template       WhatsAppTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  recipientCount Int               @default(0)
+  cancelledAt    DateTime?
+  createdById    String?
+  createdAt      DateTime          @default(now())
+
+  outboundMessages OutboundMessage[]
+}
+
+enum AutomationTrigger {
+  // X days after a tattoo session the customer came to ("Wie ist es abgeheilt?")
+  AFTER_SESSION
+  // X days after the customer's last tattoo session, if no further one was booked
+  SINCE_LAST_SESSION
+}
+
+/// Template message sent automatically to customers some days after a tattoo session.
+model Automation {
+  id         String            @id @default(cuid())
+  name       String
+  trigger    AutomationTrigger
+  daysAfter  Int
+  // null = all customers
+  groupId    String?
+  group      ContactGroup?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  templateId String
+  template   WhatsAppTemplate  @relation(fields: [templateId], references: [id])
+  active     Boolean           @default(true)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  outboundMessages OutboundMessage[]
+}
+
+// ---------------------------------------------------------------------------
+// Bestellliste (decision of 18.12.2026): everyone adds, deletes only their own
+// open entries, only the admin checks entries off.
+// ---------------------------------------------------------------------------
+
+model OrderItem {
+  id          String    @id @default(cuid())
+  name        String
+  quantity    String?
+  createdById String
+  createdBy   User      @relation("OrderItemCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  doneAt      DateTime?
+  doneById    String?
+  doneBy      User?     @relation("OrderItemDoneBy", fields: [doneById], references: [id], onDelete: SetNull)
+
+  @@index([doneAt])
+}
+
+/** Frequent articles shown as chips to add with one tap (maintained by the admin). */
+model OrderFavorite {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
 }

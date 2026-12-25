@@ -28,6 +28,7 @@ Dann gilt:
 
 - NEEDL schickt **keine** `message.received`-Ereignisse mehr für diesen Chat (auch bereits geplante werden verworfen).
 - Alle schreibenden Aufrufe für diesen Chat antworten mit **409 `BOT_DISABLED`**.
+- Der Bot ist nur für Anfragen aus einer Kampagne zuständig, bis zur ersten Terminbuchung. Nach einer Buchung sind Folgeaufrufe (Tattoo-Idee speichern, Bestätigung senden) noch 10 Minuten möglich, danach ebenfalls **409 `BOT_DISABLED`**. Kontakte ohne Kampagne bekommen nie Bot-Nachrichten.
 - `GET /leads/{id}` zeigt `botActive: false` und `botDisabledReason`.
 
 Ereignisse `chat.bot_disabled` und `chat.bot_enabled` informieren den Bot über Änderungen, damit er laufende

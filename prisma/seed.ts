@@ -2,6 +2,7 @@
 // Safe to run repeatedly (upserts by e-mail / Meta lead id).
 import "dotenv/config";
 import type { LeadStatus } from "../src/generated/prisma/client";
+import { contactIdFor } from "../src/lib/contacts/contacts";
 import { MockLeadFetcher } from "../src/lib/meta/graph";
 import { mapMetaLead } from "../src/lib/meta/map-lead";
 import { createPrismaClient } from "../src/lib/prisma-client";
@@ -123,24 +124,28 @@ async function seedMessaging() {
           ),
           { weekday: 6, time: "11:00" },
         ],
-        firstContactTemplateId: ids.erstkontakt,
       },
     });
   }
+  // Campaigns exist from the migrations ("gewinnspiel", "direct")
+  await prisma.campaign.updateMany({
+    where: { id: "gewinnspiel", firstContactTemplateId: null },
+    data: { firstContactTemplateId: ids.erstkontakt },
+  });
   if ((await prisma.followUpStep.count()) === 0) {
     await prisma.followUpStep.createMany({
       data: [
-        { position: 1, delayHours: 24, templateId: ids.nachfassen_1 },
-        { position: 2, delayHours: 72, templateId: ids.nachfassen_2 },
+        { campaignId: "gewinnspiel", position: 1, delayHours: 24, templateId: ids.nachfassen_1 },
+        { campaignId: "gewinnspiel", position: 2, delayHours: 72, templateId: ids.nachfassen_2 },
       ],
     });
   }
   if ((await prisma.reminderRule.count()) === 0) {
     await prisma.reminderRule.createMany({
-      data: [
-        { hoursBefore: 24, templateId: ids.erinnerung },
-        { hoursBefore: 2, templateId: ids.erinnerung },
-      ],
+      data: ["gewinnspiel", "direct"].flatMap((campaignId) => [
+        { campaignId, hoursBefore: 24, templateId: ids.erinnerung },
+        { campaignId, hoursBefore: 2, templateId: ids.erinnerung },
+      ]),
     });
   }
   await prisma.appSettings.updateMany({
@@ -160,7 +165,7 @@ async function main() {
   const adminProfile = await prisma.tattooerProfile.upsert({
     where: { userId: admin.id },
     update: {},
-    create: { userId: admin.id, fairnessShare: { create: { weight: 1 } } },
+    create: { userId: admin.id },
   });
 
   const profiles: string[] = [];
@@ -172,11 +177,18 @@ async function main() {
         email: t.email,
         name: t.name,
         role: "TATTOOER",
-        tattooerProfile: { create: { fairnessShare: { create: { weight: t.weight } } } },
+        tattooerProfile: { create: {} },
       },
       include: { tattooerProfile: true },
     });
     profiles.push(user.tattooerProfile!.id);
+    await prisma.fairnessShare.upsert({
+      where: {
+        campaignId_tattooerId: { campaignId: "gewinnspiel", tattooerId: user.tattooerProfile!.id },
+      },
+      update: {},
+      create: { campaignId: "gewinnspiel", tattooerId: user.tattooerProfile!.id, weight: t.weight },
+    });
   }
 
   // Sample availability (local time) and – in mock mode – a "connected" calendar.
@@ -211,7 +223,6 @@ async function main() {
       studioAddress: "[Platzhalter] Studioadresse",
     },
   });
-  await prisma.fairnessConfig.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
 
   await seedMessaging();
 
@@ -234,6 +245,8 @@ async function main() {
     const lead = await prisma.lead.create({
       data: {
         source: "META_LEAD_AD",
+        campaignId: "gewinnspiel",
+        contactId: await contactIdFor(prisma, mapped),
         metaLeadId,
         metaFormId: data.form_id,
         metaCampaignId: data.campaign_id,
@@ -292,6 +305,20 @@ async function main() {
     }
     created++;
   }
+
+  // Frequent articles on the order list
+  const favorites = [
+    "Handschuhe M",
+    "Handschuhe L",
+    "Folie",
+    "Nadeln 3RL",
+    "Farbkappen",
+    "Vaseline",
+  ];
+  await prisma.orderFavorite.createMany({
+    data: favorites.map((name, i) => ({ name, sortOrder: i + 1 })),
+    skipDuplicates: true,
+  });
 
   console.log(
     `Seed done: admin ${adminEmail}, ${TATTOOERS.length} tattooers, ${created} new leads.`,

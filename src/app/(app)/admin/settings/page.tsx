@@ -13,6 +13,7 @@ import {
   updateStudioSettings,
 } from "./actions";
 import { TeamupCard } from "./teamup-card";
+import { StartPageCard } from "../../settings/start-page-card";
 import { setting } from "@/lib/integrations/store";
 
 export const metadata: Metadata = { title: "Einstellungen" };
@@ -45,6 +46,7 @@ export default async function SettingsPage() {
     <>
       <PageHeader title="Einstellungen" />
       <div className="grid gap-4 lg:grid-cols-2">
+        <StartPageCard user={admin} />
         <Card>
           <CardTitle>Deine Push-Benachrichtigungen</CardTitle>
           <p className="mb-3 text-sm text-ink-soft">

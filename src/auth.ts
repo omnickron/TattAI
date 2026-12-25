@@ -29,7 +29,7 @@ async function ensureBootstrapAdmin(email: string) {
       email,
       name: process.env.ADMIN_NAME || "Admin",
       role: "ADMIN",
-      tattooerProfile: { create: { fairnessShare: { create: { weight: 1 } } } },
+      tattooerProfile: { create: {} },
     },
   });
 }

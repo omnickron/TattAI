@@ -8,9 +8,16 @@ import type { PushSender } from "../push";
 import { statusAfterOptOut } from "../leads/opt-out";
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-import { botActiveFor, enqueueBotEvent, isBotGloballyEnabled } from "../bot/state";
+import { handOverChat } from "../bot/handover";
+import { botNotAllowedReason, enqueueBotEvent, isBotGloballyEnabled } from "../bot/state";
+
 import { classifyError } from "./client";
 import { cancelQueued, isOptOut, pauseSending, waitingForIntroMessages } from "./messaging";
+
+export const CAMPAIGN_BOT_OFF_REASON =
+  "Kunde hat geantwortet – der Bot ist in dieser Kampagne aus, bitte selbst antworten.";
+export const GLOBAL_BOT_OFF_REASON =
+  "Kunde hat geantwortet – der Bot ist gerade ausgeschaltet, bitte selbst antworten.";
 
 export const WHATSAPP_PROVIDER = "whatsapp";
 
@@ -210,13 +217,19 @@ async function handleInbound(prisma: PrismaClient, m: WaMessage, now: Date, push
     attachmentIds.push(created.id);
   }
 
+  // Bot switched off for the whole campaign or studio-wide (master switch): the first reply
+  // goes straight to the team (handover with push); later messages arrive as "handled by
+  // hand" messages (decisions of 21./22.12.2026).
+  const eligible = lead.botEnabled && !lead.whatsappOptOut && !optOut;
+  const notAllowed = eligible ? await botNotAllowedReason(prisma, lead.id) : null;
+  const globally = await isBotGloballyEnabled(prisma);
+  if (eligible && notAllowed === "CAMPAIGN_BOT_OFF") {
+    await handOverChat({ prisma, push }, lead.id, CAMPAIGN_BOT_OFF_REASON, now);
+  } else if (eligible && !notAllowed && !globally) {
+    await handOverChat({ prisma, push }, lead.id, GLOBAL_BOT_OFF_REASON, now);
+  }
   // Forward to the chatbot only while it is active in this chat.
-  if (
-    botActiveFor(
-      { botEnabled: lead.botEnabled, whatsappOptOut: lead.whatsappOptOut || optOut },
-      await isBotGloballyEnabled(prisma),
-    )
-  ) {
+  else if (eligible && !notAllowed && globally) {
     await enqueueBotEvent(prisma, "message.received", lead.id, {
       leadId: lead.id,
       message: {

@@ -261,16 +261,18 @@ export async function sendVoiceMemo(
 
 /** On the first reply of a customer: plan the configured voice memo (once per lead). */
 export async function queueFirstReplyVoiceMemo(prisma: PrismaClient, leadId: string) {
-  const settings = await prisma.messagingSettings.findUnique({
-    where: { id: 1 },
-    select: { firstReplyVoiceMemoId: true },
+  // Set per campaign (Sprachnachricht nach Antwort)
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: { campaign: { select: { firstReplyVoiceMemoId: true } } },
   });
-  if (!settings?.firstReplyVoiceMemoId) return false;
+  const voiceMemoId = lead?.campaign.firstReplyVoiceMemoId;
+  if (!voiceMemoId) return false;
   const res = await prisma.voiceMemoSend.createMany({
     data: [
       {
         leadId,
-        voiceMemoId: settings.firstReplyVoiceMemoId,
+        voiceMemoId,
         dedupeKey: `first-reply:${leadId}`,
       },
     ],

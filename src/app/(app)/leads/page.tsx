@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { manuallyHandled } from "@/lib/bot/state";
 import Link from "next/link";
 import { LeadStatusBadge } from "@/components/lead-status-badge";
 import {
@@ -26,6 +27,7 @@ function pageHref(filters: LeadFilters, page: number) {
   if (filters.view === "customers") params.set("ansicht", "kunden");
   if (filters.manual) params.set("manuell", "1");
   if (filters.hideContacted) params.set("ohneKontaktiert", "1");
+  if (filters.withLeads) params.set("leads", "1");
   if (page > 1) params.set("page", String(page));
   const qs = params.toString();
   return qs ? `/leads?${qs}` : "/leads";
@@ -34,7 +36,7 @@ function pageHref(filters: LeadFilters, page: number) {
 export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   const user = await requireUser();
   const filters = parseLeadFilters(await searchParams);
-  const { leads, total, pages, statusCounts, campaigns, manualCount } = await listLeads(
+  const { contacts, total, pages, statusCounts, campaigns, manualCount } = await listLeads(
     user,
     filters,
   );
@@ -49,12 +51,43 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
         title="Kontakte"
         description={
           isAdmin
-            ? `${total} ${total === 1 ? "Kontakt" : "Kontakte"}${hasFilters ? " (gefiltert)" : ""}`
+            ? `${total} ${total === 1 ? "Kontakt" : "Kontakte"}${hasFilters ? " (gefiltert)" : ""}${
+                filters.withLeads ? " – mit allen Leads" : " – mit Termin oder von Hand angelegt"
+              }`
             : filters.view === "customers"
               ? "Deine Kunden mit gebuchtem Tattoo"
               : "Kontakte mit Beratungsterminen bei dir"
         }
       />
+
+      {isAdmin && (
+        <div
+          role="tablist"
+          aria-label="Ansicht"
+          className="mb-4 inline-grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm"
+        >
+          {[
+            { leads: undefined, label: "Kontakte" },
+            { leads: true as const, label: "Auch Leads" },
+          ].map((v) => {
+            const active = Boolean(filters.withLeads) === Boolean(v.leads);
+            return (
+              <Link
+                key={v.label}
+                role="tab"
+                aria-selected={active}
+                href={pageHref({ ...filters, withLeads: v.leads }, 1)}
+                className={cn(
+                  "rounded-md px-4 py-1.5 text-center font-medium",
+                  active ? "bg-surface shadow-sm" : "text-ink-soft hover:text-ink",
+                )}
+              >
+                {v.label}
+              </Link>
+            );
+          })}
+        </div>
+      )}
 
       {!isAdmin && (
         <div
@@ -87,6 +120,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
 
       <form className="mb-4 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]" role="search">
         {filters.view === "customers" && <input type="hidden" name="ansicht" value="kunden" />}
+        {filters.withLeads && <input type="hidden" name="leads" value="1" />}
         <Input
           type="search"
           name="q"
@@ -137,14 +171,17 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
             Filtern
           </Button>
           {hasFilters && (
-            <ButtonLink href={pageHref({ page: 1, view: filters.view }, 1)} variant="ghost">
+            <ButtonLink
+              href={pageHref({ page: 1, view: filters.view, withLeads: filters.withLeads }, 1)}
+              variant="ghost"
+            >
               Zurücksetzen
             </ButtonLink>
           )}
         </div>
       </form>
 
-      {leads.length === 0 ? (
+      {contacts.length === 0 ? (
         <EmptyState>
           {hasFilters
             ? "Keine Kontakte für diese Filter gefunden."
@@ -156,57 +193,62 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
         </EmptyState>
       ) : (
         <div className="overflow-hidden rounded-xl border border-line bg-surface">
-          <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)_9rem_8.5rem] gap-4 border-b border-line bg-muted/60 px-4 py-2 text-xs font-medium uppercase tracking-wide text-ink-soft md:grid">
+          <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,2fr)] gap-4 border-b border-line bg-muted/60 px-4 py-2 text-xs font-medium uppercase tracking-wide text-ink-soft md:grid">
             <span>Name</span>
             <span>Telefon</span>
-            <span>Kampagne</span>
-            <span>Status</span>
-            <span className="text-right">Eingang</span>
+            <span>Anfragen</span>
           </div>
           <ul className="divide-y divide-line">
-            {leads.map((lead) => (
-              <li key={lead.id}>
-                <Link
-                  href={`/leads/${lead.id}`}
-                  className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 px-4 py-3 hover:bg-muted/50 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)_9rem_8.5rem] md:items-center md:gap-4"
+            {contacts.map((c) => {
+              const lead = c.latest;
+              return (
+                <li
+                  key={c.contactId}
+                  className="grid gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,2fr)] md:items-start"
                 >
                   <span className="min-w-0">
-                    <span className="block truncate font-medium">{lead.name}</span>
-                    {lead.email && (
-                      <span className="block truncate text-xs text-ink-soft">{lead.email}</span>
+                    <Link
+                      href={`/leads/${lead.id}`}
+                      className="block truncate font-medium hover:underline"
+                    >
+                      {c.name}
+                    </Link>
+                    {c.email && (
+                      <span className="block truncate text-xs text-ink-soft">{c.email}</span>
                     )}
-                  </span>
-                  <span className="justify-self-end md:hidden">
-                    <LeadStatusBadge status={lead.status} />
                   </span>
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums">
                     {formatPhone(lead.phoneE164, lead.phoneRaw)}
                     {!lead.phoneValid && <Badge tone="red">ungültig</Badge>}
-                    {!lead.botEnabled && <Badge tone="violet">Manuell betreut</Badge>}
-                    {lead.manualUnreadAt && <Badge tone="red">Neue Nachricht</Badge>}
                     {!lead.whatsappConsent && lead.phoneValid && (
                       <Badge tone="amber">ohne Einwilligung</Badge>
                     )}
                   </span>
-                  <span className="col-span-2 truncate text-sm text-ink-soft md:col-span-1">
-                    {lead.source === "MANUAL"
-                      ? "Manuell"
-                      : [
-                          lead.metaCampaignName,
-                          lead.metaPlatform && PLATFORM_LABELS[lead.metaPlatform],
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") || "–"}
-                  </span>
-                  <span className="hidden md:block">
-                    <LeadStatusBadge status={lead.status} />
-                  </span>
-                  <span className="col-span-2 text-xs text-ink-soft tabular-nums md:col-span-1 md:text-right md:text-sm">
-                    {formatDateTime(lead.createdAt)}
-                  </span>
-                </Link>
-              </li>
-            ))}
+                  <ul className="space-y-1">
+                    {c.inquiries.map((i) => (
+                      <li key={i.id}>
+                        <Link
+                          href={`/leads/${i.id}`}
+                          className="-mx-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-1 text-sm hover:bg-muted/60"
+                        >
+                          <span className="min-w-0 truncate">
+                            {[i.campaign.name, i.metaPlatform && PLATFORM_LABELS[i.metaPlatform]]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                          <LeadStatusBadge status={i.status} />
+                          {manuallyHandled(i) && <Badge tone="violet">Manuell betreut</Badge>}
+                          {i.manualUnreadAt && <Badge tone="red">Neue Nachricht</Badge>}
+                          <span className="ml-auto text-xs text-ink-soft tabular-nums">
+                            {formatDateTime(i.createdAt)}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}

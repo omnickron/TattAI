@@ -7,7 +7,7 @@ import { isDevLoginEnabled } from "@/lib/auth/dev-login";
 
 function safeCallback(value: FormDataEntryValue | null): string {
   const url = typeof value === "string" ? value : "";
-  return url.startsWith("/") && !url.startsWith("//") ? url : "/";
+  return url.startsWith("/") && !url.startsWith("//") ? url : "/launch";
 }
 
 export async function signInWithGoogle(formData: FormData) {

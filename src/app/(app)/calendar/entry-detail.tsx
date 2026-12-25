@@ -21,6 +21,8 @@ export type EntryDetail = {
   /** Reference images of the consultation */
   images: ThumbAttachment[];
   amount: string | null;
+  /** Deposit of the session (tattoo only); null = none */
+  deposit: string | null;
   total: string | null;
   note: string | null;
 };
@@ -134,6 +136,11 @@ export function EntryChip({
                 <Row label="Preis">
                   {detail.amount ?? <span className="text-amber-700">noch nicht eingetragen</span>}
                   {detail.total && <span className="text-ink-soft"> · gesamt {detail.total}</span>}
+                </Row>
+              )}
+              {detail.kind === "TATTOO" && (
+                <Row label="Anzahlung">
+                  {detail.deposit ?? <span className="text-ink-soft">keine</span>}
                 </Row>
               )}
               {detail.summary.length > 0 && (

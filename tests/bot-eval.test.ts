@@ -165,12 +165,13 @@ describe("bot test with AI customers", () => {
       update: { studioName: "Ink Studio" },
       create: { id: 1, studioName: "Ink Studio" },
     });
-    await prisma.messagingSettings.upsert({
-      where: { id: 1 },
-      update: { firstContactTemplateId: first.id },
-      create: { id: 1, firstContactTemplateId: first.id },
+    await prisma.campaign.update({
+      where: { id: "gewinnspiel" },
+      data: { firstContactTemplateId: first.id },
     });
-    await prisma.introStep.create({ data: { position: 2, templateId: second.id } });
+    await prisma.introStep.create({
+      data: { campaignId: "gewinnspiel", position: 2, templateId: second.id },
+    });
     expect(await openingMessages(prisma, "Lena")).toEqual([
       { text: "Hey Lena, danke für deine Anfrage bei Ink Studio!", templateName: "erst" },
       { text: "Erzähl mal, Lena: was schwebt dir vor?", templateName: "zweit" },

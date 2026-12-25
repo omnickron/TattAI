@@ -146,6 +146,29 @@ export function bulkDecision(now: Date, cfg: ThrottleConfig, counters: DispatchC
   return { send: true };
 }
 
+/**
+ * Broadcasts and automations: only at send times and with the gap between messages; they do
+ * not count towards (and are not stopped by) the daily or per-send-time limits.
+ */
+export function customerMessageDecision(
+  now: Date,
+  cfg: ThrottleConfig,
+  counters: DispatchCounters,
+): Decision {
+  const batch = activeBatch(now, cfg);
+  if (!batch) {
+    return { send: false, reason: "Außerhalb der Sendezeiten", retryAt: nextSendTime(now, cfg) };
+  }
+  if (counters.nextSendAllowedAt && counters.nextSendAllowedAt > now) {
+    return {
+      send: false,
+      reason: "Abstand zwischen Nachrichten",
+      retryAt: counters.nextSendAllowedAt,
+    };
+  }
+  return { send: true };
+}
+
 /** Reminders only keep the gap between messages. */
 export function reminderDecision(now: Date, counters: DispatchCounters): Decision {
   if (counters.nextSendAllowedAt && counters.nextSendAllowedAt > now) {

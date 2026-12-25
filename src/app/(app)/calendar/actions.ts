@@ -1,13 +1,14 @@
 "use server";
 
+import { botOffData } from "@/lib/bot/state";
 import { revalidatePath } from "next/cache";
 import type { ActionState } from "@/lib/action-state";
 import { type CurrentUser, leadScope, requireTattooer, requireUser } from "@/lib/auth/session";
+import { contactIdFor } from "@/lib/contacts/contacts";
 import { prisma } from "@/lib/db";
 import { APP_TIMEZONE } from "@/lib/format";
 import { LEAD_STATUS_LABELS } from "@/lib/labels";
-import { parseEuroToCents } from "@/lib/outcomes/money";
-import { addSession, OutcomeError } from "@/lib/outcomes/outcome";
+import { addSession, OutcomeError, parseSessionMoney } from "@/lib/outcomes/outcome";
 import { normalizePhone } from "@/lib/phone";
 import {
   BookingError,
@@ -186,8 +187,14 @@ export async function createCalendarEntryAction(
       // No booked tattoo chosen: a new tattoo without consultation for this contact
       if (walkIn || !String(formData.get("consultationId") ?? "")) {
         if (!tattooerId) return { ok: false, message: "Bitte auswählen, für wen der Termin ist." };
-        if (parseEuroToCents(String(formData.get("amount") ?? "")) === "invalid")
-          return { ok: false, message: "Betrag ist ungültig (z. B. 450 oder 1.250,50)." };
+        try {
+          parseSessionMoney(
+            String(formData.get("amount") ?? ""),
+            String(formData.get("deposit") ?? ""),
+          );
+        } catch (err) {
+          return fail(err);
+        }
         const resolved = await resolveLead(formData, anyUser);
         if ("message" in resolved) return { ok: false, message: resolved.message };
         let projectId: string | null = null;
@@ -206,6 +213,7 @@ export async function createCalendarEntryAction(
             start: slot.startTime,
             end: slot.endTime ?? undefined,
             amount: String(formData.get("amount") ?? ""),
+            deposit: String(formData.get("deposit") ?? ""),
             timeZone: APP_TIMEZONE,
           });
         } catch (err) {
@@ -242,6 +250,7 @@ export async function createCalendarEntryAction(
         start: slot.startTime,
         end: slot.endTime ?? undefined,
         amount: String(formData.get("amount") ?? ""),
+        deposit: String(formData.get("deposit") ?? ""),
         timeZone: APP_TIMEZONE,
       });
       await syncConsultationSessions(deps, consultationId);
@@ -271,10 +280,14 @@ async function resolveLead(
       await prisma.lead.create({
         data: {
           source: "MANUAL",
+          // Known number: the new inquiry joins the existing contact
+          contactId: await contactIdFor(prisma, { name, phoneE164: phone.e164 }),
           name: name.slice(0, 200),
           phoneRaw: phoneRaw || null,
           phoneE164: phone.e164,
           phoneValid: phone.valid,
+          // Contacts without a campaign are never handled by the bot
+          ...botOffData("NO_CAMPAIGN", new Date()),
         },
       })
     ).id;

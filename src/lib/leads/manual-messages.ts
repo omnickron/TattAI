@@ -85,7 +85,7 @@ export async function notifyManualMessage(
     await pushToUsers(prisma, push, recipients, {
       title: `Neue Nachricht von ${lead.name}`,
       body: text.slice(0, 140),
-      url: `/leads/${lead.id}#chat`,
+      url: `/leads/${lead.id}?tab=kontakt#chat`,
       // Several messages in a row replace each other on the phone
       tag: `manual-${lead.id}`,
     });

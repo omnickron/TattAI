@@ -17,6 +17,8 @@ import {
 import { DEFAULT_TIME_ZONE } from "../time";
 import { buildConsultationEvent } from "./event-content";
 import { chooseTattooer, type FairnessMember } from "./fairness";
+import { DIRECT_CAMPAIGN_ID } from "../campaigns/campaigns";
+import { botOffData } from "../bot/state";
 import {
   computeFreeSlots,
   isSlotFree,
@@ -76,27 +78,44 @@ const tattooerInclude = {
   user: { select: { name: true, active: true } },
   availabilityRules: true,
   availabilityExceptions: true,
-  fairnessShare: { select: { weight: true } },
 } as const;
 
 type BookableTattooer = Awaited<ReturnType<typeof loadAllBookableTattooers>>[number];
 
 /**
- * Automatic distribution (bot, "Automatisch (fair)"): tattooers with a 0 % share get
- * nothing. If every share is 0, nobody is configured and everyone stays in.
+ * Automatic distribution (bot, "Automatisch (fair)"): tattooers with a 0 % share in the
+ * campaign get nothing. If every share is 0, nobody is configured and everyone stays in.
  */
-export function withoutZeroShare<T extends { fairnessShare: { weight: number } | null }>(
+export function withoutZeroShare<T extends { id: string }>(
   tattooers: T[],
+  weights: Map<string, number>,
 ): T[] {
-  const weight = (t: T) => t.fairnessShare?.weight ?? 1;
+  const weight = (t: T) => weights.get(t.id) ?? 1;
   return tattooers.some((t) => weight(t) > 0) ? tattooers.filter((t) => weight(t) > 0) : tattooers;
 }
 
+/** Fairness weights of one campaign (missing = 1). "Ohne Kampagne" has no fairness. */
+export async function campaignWeights(
+  prisma: Pick<PrismaClient, "fairnessShare">,
+  campaignId: string | null | undefined,
+): Promise<Map<string, number>> {
+  if (!campaignId || campaignId === DIRECT_CAMPAIGN_ID) return new Map();
+  const shares = await prisma.fairnessShare.findMany({
+    where: { campaignId },
+    select: { tattooerId: true, weight: true },
+  });
+  return new Map(shares.map((s) => [s.tattooerId, s.weight]));
+}
+
 /** Active tattooers with a connected calendar (required to know their busy times). */
-async function loadBookableTattooers(prisma: PrismaClient, ids?: string[]) {
+async function loadBookableTattooers(
+  prisma: PrismaClient,
+  ids?: string[],
+  campaignId?: string | null,
+) {
   const all = await loadAllBookableTattooers(prisma, ids);
   // A tattooer chosen by name is always bookable; the automatic choice skips 0 % shares
-  return ids ? all : withoutZeroShare(all);
+  return ids ? all : withoutZeroShare(all, await campaignWeights(prisma, campaignId));
 }
 
 async function loadAllBookableTattooers(prisma: PrismaClient, ids?: string[]) {
@@ -258,11 +277,13 @@ export async function getAvailableSlots(
     tattooerIds?: string[];
     /** Also tattooers with a 0 % share (for booking a person by hand) */
     includeZeroShare?: boolean;
+    /** Campaign whose shares decide who is left out (0 %) */
+    campaignId?: string | null;
   },
 ): Promise<PooledSlot[]> {
   const tattooers = range.includeZeroShare
     ? await loadAllBookableTattooers(deps.prisma, range.tattooerIds)
-    : await loadBookableTattooers(deps.prisma, range.tattooerIds);
+    : await loadBookableTattooers(deps.prisma, range.tattooerIds, range.campaignId);
   const inputs = await buildSlotInputs(deps, tattooers, range.from, range.to);
   const now = nowOf(deps);
   const perTattooer = new Map<string, Interval[]>();
@@ -281,25 +302,41 @@ export async function getAvailableSlots(
   return poolSlots(perTattooer);
 }
 
-/** Fairness members (all active tattooers) with counts in the evaluation window. */
+/**
+ * Fairness members (all active tattooers) of a campaign with their consultations of this
+ * campaign in its evaluation window (decision of 18.12.2026). "Ohne Kampagne" has no
+ * fairness: everyone weighs the same and nothing is counted, so a free person is drawn.
+ */
 export async function loadFairnessMembers(
-  prisma: Pick<PrismaClient, "tattooerProfile" | "consultation" | "fairnessConfig">,
+  prisma: Pick<PrismaClient, "tattooerProfile" | "consultation" | "campaign" | "fairnessShare">,
   now: Date,
+  campaignId: string | null | undefined,
 ): Promise<{ members: FairnessMember[]; windowDays: number; since: Date }> {
-  const config = await prisma.fairnessConfig.findUnique({ where: { id: 1 } });
-  const windowDays = config?.windowDays ?? 28;
+  const noFairness = !campaignId || campaignId === DIRECT_CAMPAIGN_ID;
+  const campaign = noFairness
+    ? null
+    : await prisma.campaign.findUnique({
+        where: { id: campaignId },
+        select: { fairnessWindowDays: true },
+      });
+  const windowDays = campaign?.fairnessWindowDays ?? 28;
   const since = new Date(now.getTime() - windowDays * DAY);
-  const [profiles, counts] = await Promise.all([
-    prisma.tattooerProfile.findMany({
-      where: { user: { active: true } },
-      select: { id: true, fairnessShare: { select: { weight: true } } },
-    }),
-    prisma.consultation.groupBy({
-      by: ["tattooerId"],
-      where: { status: { not: "CANCELLED" }, walkIn: false, startsAt: { gte: since } },
-      _count: { _all: true },
-      _max: { startsAt: true },
-    }),
+  const [profiles, weights, counts] = await Promise.all([
+    prisma.tattooerProfile.findMany({ where: { user: { active: true } }, select: { id: true } }),
+    campaignWeights(prisma, campaignId),
+    noFairness
+      ? Promise.resolve([])
+      : prisma.consultation.groupBy({
+          by: ["tattooerId"],
+          where: {
+            status: { not: "CANCELLED" },
+            walkIn: false,
+            startsAt: { gte: since },
+            lead: { campaignId },
+          },
+          _count: { _all: true },
+          _max: { startsAt: true },
+        }),
   ]);
   const byId = new Map(counts.map((c) => [c.tattooerId, c]));
   return {
@@ -307,7 +344,7 @@ export async function loadFairnessMembers(
     since,
     members: profiles.map((p) => ({
       tattooerId: p.id,
-      weight: p.fairnessShare?.weight ?? 1,
+      weight: weights.get(p.id) ?? 1,
       count: byId.get(p.id)?._count._all ?? 0,
       lastConsultationAt: byId.get(p.id)?._max.startsAt ?? null,
     })),
@@ -488,6 +525,7 @@ export async function bookConsultation(deps: SchedulingDeps, input: BookInput) {
   const tattooers = await loadBookableTattooers(
     prisma,
     input.tattooerId ? [input.tattooerId] : undefined,
+    lead.campaignId,
   );
   const day = {
     from: new Date(input.startsAt.getTime() - DAY),
@@ -543,7 +581,7 @@ export async function bookConsultation(deps: SchedulingDeps, input: BookInput) {
         if (input.tattooerId) {
           tattooerId = input.tattooerId;
         } else {
-          const { members } = await loadFairnessMembers(tx, now);
+          const { members } = await loadFairnessMembers(tx, now, lead.campaignId);
           const chosen = chooseTattooer(members, stillFree, deps.random);
           tattooerId = chosen?.tattooerId ?? stillFree[0];
         }
@@ -562,6 +600,11 @@ export async function bookConsultation(deps: SchedulingDeps, input: BookInput) {
         await tx.lead.update({
           where: { id: lead.id },
           data: { status: "CONSULTATION_BOOKED", statusChangedAt: now },
+        });
+        // First appointment: from now on the team handles the chat, never the bot again
+        await tx.lead.updateMany({
+          where: { id: lead.id, botEnabled: true },
+          data: botOffData("BOOKED", now),
         });
         // Reference images sent before (or of a moved/cancelled consultation) come along
         await tx.leadAttachment.updateMany({
@@ -1148,6 +1191,11 @@ export async function createManualConsultation(
           createdById: input.createdById ?? null,
         },
       });
+      // First appointment: from now on the team handles the chat, never the bot again
+      await tx.lead.updateMany({
+        where: { id: lead.id, botEnabled: true },
+        data: botOffData("BOOKED", now),
+      });
       if (
         [
           "NEW",
@@ -1302,7 +1350,7 @@ export async function createWalkInProject(
     });
     await tx.lead.update({
       where: { id: lead.id },
-      data: { status: "TATTOO_BOOKED", statusChangedAt: now },
+      data: { status: "TATTOO_BOOKED", statusChangedAt: now, ...botOffIfOn(lead, now) },
     });
     return c;
   });
@@ -1316,6 +1364,7 @@ export async function createWalkInProject(
 export async function backToBackSlotStarts(
   deps: SchedulingDeps,
   slots: PooledSlot[],
+  campaignId?: string | null,
 ): Promise<Set<number>> {
   if (!slots.length) return new Set();
   const { prisma } = deps;
@@ -1323,7 +1372,7 @@ export async function backToBackSlotStarts(
   const from = new Date(slots[0].start.getTime() - DAY);
   const to = new Date(slots[slots.length - 1].start.getTime() + DAY);
   const [members, consultations, sessions, profiles] = await Promise.all([
-    loadFairnessMembers(prisma, nowOf(deps)).then((r) => r.members),
+    loadFairnessMembers(prisma, nowOf(deps), campaignId).then((r) => r.members),
     prisma.consultation.findMany({
       where: {
         tattooerId: { in: ids },
@@ -1359,4 +1408,9 @@ export async function backToBackSlotStarts(
     booked,
     bufferMinutes: new Map(profiles.map((p) => [p.id, p.bufferMinutes])),
   });
+}
+
+/** Switches the bot off (reason BOOKED) unless it already is. */
+function botOffIfOn(lead: { botEnabled: boolean }, now: Date) {
+  return lead.botEnabled ? botOffData("BOOKED", now) : {};
 }

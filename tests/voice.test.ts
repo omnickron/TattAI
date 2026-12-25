@@ -79,6 +79,7 @@ async function lead(overrides: Record<string, unknown> = {}) {
   return prisma.lead.create({
     data: {
       source: "META_LEAD_AD",
+      campaignId: "gewinnspiel",
       name: "Lena",
       phoneE164: "+4915112345678",
       phoneValid: true,
@@ -252,10 +253,9 @@ describe("voice memos", () => {
 
   async function memoAfterFirstReply() {
     const m = await memo();
-    await prisma.messagingSettings.upsert({
-      where: { id: 1 },
-      update: { firstReplyVoiceMemoId: m.id },
-      create: { id: 1, firstReplyVoiceMemoId: m.id },
+    await prisma.campaign.update({
+      where: { id: "gewinnspiel" },
+      data: { firstReplyVoiceMemoId: m.id },
     });
     return m;
   }
@@ -321,7 +321,9 @@ describe("voice memos", () => {
     const t = await prisma.whatsAppTemplate.create({
       data: { purpose: "FIRST_CONTACT", name: "zweitkontakt", bodyText: "Hey" },
     });
-    await prisma.introStep.create({ data: { position: 1, templateId: t.id } });
+    await prisma.introStep.create({
+      data: { campaignId: "gewinnspiel", position: 1, templateId: t.id },
+    });
     const l = await lead();
     const first = await prisma.outboundMessage.create({
       data: {
@@ -420,7 +422,10 @@ describe("voice memos", () => {
 
     await resetDatabase(prisma);
     const m2 = await memo();
-    await prisma.messagingSettings.create({ data: { id: 1, firstReplyVoiceMemoId: m2.id } });
+    await prisma.campaign.update({
+      where: { id: "gewinnspiel" },
+      data: { firstReplyVoiceMemoId: m2.id },
+    });
     await lead();
     await processWhatsAppWebhook(prisma, inbound("wamid.b", "STOP"), NOW);
     expect(await prisma.voiceMemoSend.count()).toBe(0);

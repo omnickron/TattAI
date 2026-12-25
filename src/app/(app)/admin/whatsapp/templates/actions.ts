@@ -22,7 +22,14 @@ import {
 const PATH = "/admin/whatsapp/templates";
 
 const createSchema = z.object({
-  purpose: z.enum(["FIRST_CONTACT", "FOLLOW_UP", "REMINDER", "AFTER_CONSULTATION", "RECONNECT"]),
+  purpose: z.enum([
+    "FIRST_CONTACT",
+    "FOLLOW_UP",
+    "REMINDER",
+    "AFTER_CONSULTATION",
+    "RECONNECT",
+    "BROADCAST",
+  ]),
   name: z.string().trim().toLowerCase(),
   category: z.enum(["UTILITY", "MARKETING"]),
   bodyText: z.string(),
@@ -113,19 +120,21 @@ export async function deleteTemplate(id: string): Promise<ActionState> {
           reminderRules: true,
           phoneReminders: true,
           afterRules: true,
+          firstContactFor: true,
+          automations: true,
           outboundMessages: true,
         },
       },
     },
   });
   if (!t) return { ok: false, message: "Template nicht gefunden." };
-  const settings = await prisma.messagingSettings.findUnique({ where: { id: 1 } });
   const usedBy = [
-    settings?.firstContactTemplateId === id && "Erstkontakt",
+    t._count.firstContactFor && "Erstkontakt",
     t._count.introSteps && "weitere Erstnachrichten",
     t._count.followUpSteps && "Nachfassen",
     (t._count.reminderRules || t._count.phoneReminders) && "Erinnerungen",
     t._count.afterRules && "Nachrichten nach dem Termin",
+    t._count.automations && "Automationen",
   ].filter(Boolean);
   if (usedBy.length)
     return {

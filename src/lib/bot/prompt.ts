@@ -24,9 +24,16 @@ export type PromptConsultation = ConsultationOptions & {
 
 const DEFAULT_OPTIONS: PromptConsultation = { modes: ["ON_SITE", "PHONE"], free: true };
 
+/** Campaign the customer came through, with the extra bot knowledge set for it. */
+export interface PromptCampaign {
+  name: string;
+  botNotes?: string | null;
+}
+
 export function buildSystemPrompt(
   k: Knowledge,
   consultation: PromptConsultation = DEFAULT_OPTIONS,
+  campaign?: PromptCampaign | null,
 ): string {
   const m = consultation.minutes;
   const duration = !m
@@ -146,7 +153,15 @@ Nur in diesen Fällen – unsichere Größe, Machbarkeit (z. B. Cover-up), Stilf
 Jede Runde endet mit genau einem Aufruf von antworten. In akte hältst du in höchstens ${MAX_MEMORY_LENGTH} Zeichen fest, was für den weiteren Chat wichtig ist (Stand, Wünsche, offene Fragen) – ohne Gesundheitsdaten. Willst du nichts schicken (z. B. der Kunde hat nur „👍“ auf eine Terminbestätigung geschickt), lass nachricht leer.
 
 # Wissen über das Studio
-${knowledgeText(k)}`;
+${knowledgeText(k)}${
+    campaign?.botNotes?.trim()
+      ? `
+
+# Kampagne „${campaign.name}“
+Der Kunde kam über diese Kampagne. Das Zusatzwissen gilt in diesem Chat zusätzlich zum Studio-Wissen und geht bei Widersprüchen vor; die festen Regeln oben gelten trotzdem immer.
+${block("kampagne", campaign.botNotes)}`
+      : ""
+  }`;
 }
 
 /** The studio knowledge as tagged blocks (also given to the grader of the bot test). */

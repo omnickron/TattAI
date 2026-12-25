@@ -16,6 +16,7 @@ import { isOperator } from "@/lib/auth/operator";
 import { loadWorkerHealth } from "@/lib/worker/health";
 import { vapidPublicKey } from "@/lib/push";
 import { signOutAction } from "./actions";
+import { listCampaigns } from "@/lib/campaigns/campaigns";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
@@ -44,6 +45,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const manualUnread = await prisma.lead.count({
     where: manualUnreadWhere({ isAdmin, tattooerId: user.tattooerProfile?.id ?? null }),
   });
+  // Admin: open entries on the order list
+  const openOrders = isAdmin ? await prisma.orderItem.count({ where: { doneAt: null } }) : 0;
   const followUps = await prisma.consultation.count({
     where: dueFollowUpWhere(
       new Date(),
@@ -56,6 +59,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     isOperator(user) && !user.viewingAsTattooer
       ? (await loadWorkerHealth(prisma)).state !== "ok"
       : false;
+  const campaigns = isAdmin ? await listCampaigns(prisma) : [];
+  // Main menu (decision of 18.12.2026): daily work first, campaigns as their own section
   const groups: NavGroup[] = [
     {
       items: [
@@ -65,8 +70,6 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           icon: "home",
           badge: handovers + manualUnread + followUps,
         },
-        { href: "/chats", label: "Chats", icon: "whatsapp", badge: manualUnread },
-        { href: "/leads", label: "Kontakte", icon: "leads" },
         { href: "/calendar", label: "Kalender", icon: "calendar" },
         {
           href: "/consultations",
@@ -74,34 +77,60 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           icon: "consultations",
           badge: openOutcomes + openAttendance,
         },
+        { href: "/chats", label: "Chats", icon: "whatsapp", badge: manualUnread },
+        { href: "/leads", label: "Kontakte", icon: "leads" },
         ...(user.tattooerProfile
           ? [{ href: "/availability", label: "Verfügbarkeit", icon: "availability" as const }]
           : []),
-        { href: "/content", label: "Content", icon: "content" },
+        { href: "/orders", label: "Bestellliste", icon: "orders", badge: openOrders },
       ],
     },
     ...(isAdmin
       ? [
           {
+            label: "Marketing",
+            items: [
+              {
+                href: "/campaigns",
+                label: "Kampagnen",
+                icon: "campaigns" as const,
+                children: campaigns
+                  .filter((c) => c.kind === "META")
+                  .map((c) => ({
+                    href: `/campaigns/${c.id}`,
+                    label: c.name,
+                    muted: c.status !== "ACTIVE",
+                  })),
+              },
+              { href: "/messages", label: "Nachrichten", icon: "messages" as const },
+              { href: "/content", label: "Content", icon: "content" as const },
+            ],
+          },
+          {
             label: "Studio",
             items: [
-              { href: "/admin/calls", label: "Anrufliste", icon: "phone" as const },
               { href: "/admin/dashboard", label: "Auswertung", icon: "report" as const },
-              { href: "/admin/billing", label: "Abrechnung", icon: "billing" as const },
-              { href: "/admin/tattooers", label: "Tätowierer", icon: "tattooers" as const },
+              { href: "/admin/tattooers", label: "Team", icon: "tattooers" as const },
               {
                 href: "/admin/availability",
                 label: "Verfügbarkeiten",
                 icon: "availability" as const,
               },
-              { href: "/admin/fairness", label: "Fairness", icon: "fairness" as const },
+              { href: "/admin/billing", label: "Abrechnung", icon: "billing" as const },
+              { href: "/admin/bot", label: "Studio-Wissen", icon: "bot" as const },
               { href: "/admin/whatsapp", label: "WhatsApp", icon: "whatsapp" as const },
-              { href: "/admin/bot", label: "Bot-Wissen", icon: "bot" as const },
               { href: "/admin/settings", label: "Einstellungen", icon: "settings" as const },
             ],
           },
         ]
-      : []),
+      : [
+          {
+            items: [
+              { href: "/content", label: "Content", icon: "content" as const },
+              { href: "/settings", label: "Einstellungen", icon: "settings" as const },
+            ],
+          },
+        ]),
     ...(isOperator(user) && !user.viewingAsTattooer
       ? [
           {
@@ -174,7 +203,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       />
       <PullToRefresh />
       <div className="lg:pl-60 print:pl-0">
-        <main className="mx-auto max-w-6xl px-4 py-6 pb-16 sm:px-6 lg:px-8 lg:py-8 print:max-w-none print:p-0">
+        <main className="mx-auto max-w-6xl has-[[data-flush]]:mx-0 has-[[data-flush]]:max-w-none px-4 py-6 pb-16 sm:px-6 lg:px-8 lg:py-8 print:max-w-none print:p-0">
           {children}
         </main>
       </div>

@@ -21,7 +21,7 @@ import {
 } from "../scheduling/booking";
 import type { WhatsAppClient } from "../whatsapp/client";
 import { replyWindow, ReplyError, sendBotReply } from "../whatsapp/replies";
-import { botActiveFor, isBotGloballyEnabled } from "./state";
+import { botActiveFor, finishingBooking, isBotAllowed, isBotGloballyEnabled } from "./state";
 
 export interface BotDeps {
   prisma: PrismaClient;
@@ -77,10 +77,14 @@ export function toBotApiError(err: unknown): BotApiError {
 }
 
 /** Loads the lead and makes sure the bot may act in this chat. */
-async function requireActiveChat(prisma: PrismaClient, leadId: string) {
+async function requireActiveChat(prisma: PrismaClient, leadId: string, now = new Date()) {
   const lead = await prisma.lead.findUnique({ where: { id: leadId } });
   if (!lead) throw new BotApiError(404, "LEAD_NOT_FOUND", "Lead nicht gefunden.");
-  if (!botActiveFor(lead, await isBotGloballyEnabled(prisma))) {
+  if (
+    !finishingBooking(lead, now) &&
+    (!botActiveFor(lead, await isBotGloballyEnabled(prisma)) ||
+      !(await isBotAllowed(prisma, leadId)))
+  ) {
     throw new BotApiError(
       409,
       "BOT_DISABLED",
@@ -90,10 +94,14 @@ async function requireActiveChat(prisma: PrismaClient, leadId: string) {
   return lead;
 }
 
-async function requireConsultationOfActiveChat(prisma: PrismaClient, consultationId: string) {
+async function requireConsultationOfActiveChat(
+  prisma: PrismaClient,
+  consultationId: string,
+  now = new Date(),
+) {
   const c = await prisma.consultation.findUnique({ where: { id: consultationId } });
   if (!c) throw new BotApiError(404, "NOT_FOUND", "Termin nicht gefunden.");
-  await requireActiveChat(prisma, c.leadId);
+  await requireActiveChat(prisma, c.leadId, now);
   return c;
 }
 
@@ -107,7 +115,12 @@ export const slotQuerySchema = z.object({
 });
 
 /** Free start times across all tattooers (the backend assigns the tattooer when booking). */
-export async function botSlots(deps: BotDeps, query: z.infer<typeof slotQuerySchema>) {
+export async function botSlots(
+  deps: BotDeps,
+  query: z.infer<typeof slotQuerySchema>,
+  /** Campaign of the chat: its fairness decides who is offered (0 % left out) */
+  campaignId?: string | null,
+) {
   const now = nowOf(deps);
   const from = query.from && query.from > now ? query.from : now;
   const maxTo = new Date(now.getTime() + SCHEDULING_DEFAULTS.horizonDays * DAY);
@@ -116,9 +129,9 @@ export async function botSlots(deps: BotDeps, query: z.infer<typeof slotQuerySch
       ? query.to
       : new Date(Math.min(from.getTime() + 14 * DAY, maxTo.getTime()));
   if (to <= from) return { from, to, slots: [] };
-  const pooled = await getAvailableSlots(deps, { from, to });
+  const pooled = await getAvailableSlots(deps, { from, to, campaignId });
   // Right before/after an appointment of the person who would get it: offer these first
-  const backToBack = await backToBackSlotStarts(deps, pooled);
+  const backToBack = await backToBackSlotStarts(deps, pooled, campaignId);
   return {
     from,
     to,
@@ -231,7 +244,7 @@ export const bookSchema = z.object({
 
 export async function botBook(deps: BotDeps, leadId: string, body: unknown) {
   const input = bookSchema.parse(body);
-  await requireActiveChat(deps.prisma, leadId);
+  await requireActiveChat(deps.prisma, leadId, deps.now?.());
   const c = await bookConsultation(deps, {
     leadId,
     startsAt: input.startsAt,
@@ -250,13 +263,13 @@ export const rescheduleSchema = z.object({ startsAt: z.coerce.date() });
 
 export async function botReschedule(deps: BotDeps, consultationId: string, body: unknown) {
   const input = rescheduleSchema.parse(body);
-  await requireConsultationOfActiveChat(deps.prisma, consultationId);
+  await requireConsultationOfActiveChat(deps.prisma, consultationId, deps.now?.());
   const c = await rescheduleConsultation(deps, consultationId, input.startsAt);
   return { id: c.id, startsAt: c.startsAt, endsAt: c.endsAt, mode: c.mode };
 }
 
 export async function botCancel(deps: BotDeps, consultationId: string) {
-  await requireConsultationOfActiveChat(deps.prisma, consultationId);
+  await requireConsultationOfActiveChat(deps.prisma, consultationId, deps.now?.());
   await cancelConsultation(deps, consultationId);
   return { id: consultationId, status: "CANCELLED" };
 }
@@ -280,7 +293,7 @@ export const tattooSummarySchema = z
 /** Stores the structured tattoo idea and updates the calendar entries. */
 export async function botSaveTattooSummary(deps: BotDeps, leadId: string, body: unknown) {
   const summary = tattooSummarySchema.parse(body);
-  await requireActiveChat(deps.prisma, leadId);
+  await requireActiveChat(deps.prisma, leadId, deps.now?.());
   if (summary.referenceAttachmentIds?.length) {
     const count = await deps.prisma.leadAttachment.count({
       where: { id: { in: summary.referenceAttachmentIds }, leadId },
@@ -317,7 +330,7 @@ export const messageSchema = z.object({ text: z.string().min(1).max(4096) });
 
 export async function botSendMessage(deps: BotDeps, leadId: string, body: unknown) {
   const input = messageSchema.parse(body);
-  await requireActiveChat(deps.prisma, leadId);
+  await requireActiveChat(deps.prisma, leadId, deps.now?.());
   const m = await sendBotReply(deps, { leadId, text: input.text });
   return { id: m.id, sentAt: m.sentAt };
 }

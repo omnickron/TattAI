@@ -55,7 +55,6 @@ async function tattooer(name: string, data: Record<string, unknown>) {
       role: "TATTOOER",
       tattooerProfile: {
         create: {
-          fairnessShare: { create: { weight: 1 } },
           availabilityRules: { create: [{ weekday: 1, startMinute: 600, endMinute: 720 }] },
           ...data,
         },

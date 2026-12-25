@@ -34,7 +34,7 @@ type ChatMessage = {
 
 type Planned = {
   id: string;
-  kind: "FIRST_CONTACT" | "INTRO_MESSAGE" | "FOLLOW_UP" | "REMINDER" | "AFTER_CONSULTATION";
+  kind: keyof typeof OUTBOUND_KIND_LABELS;
   status: "QUEUED" | "SENT" | "FAILED" | "CANCELLED";
   step: number;
   notBefore: Date;
@@ -64,6 +64,8 @@ export function ChatSection({
     disabledReason: string | null;
     handoverNote?: string | null;
     disabledBy: string | null;
+    /** The bot may never act here (no campaign, already booked) */
+    notAllowed?: string | null;
   };
   leadId: string;
   hasPhone: boolean;
@@ -108,10 +110,14 @@ export function ChatSection({
           panel ? "mb-2" : "mb-4",
         )}
       >
-        <BotToggle
-          enabled={bot.enabled}
-          action={setBotEnabledAction.bind(null, leadId, !bot.enabled)}
-        />
+        {bot.notAllowed ? (
+          <span className="text-sm font-medium">Team betreut den Chat</span>
+        ) : (
+          <BotToggle
+            enabled={bot.enabled}
+            action={setBotEnabledAction.bind(null, leadId, !bot.enabled)}
+          />
+        )}
         <p
           className={cn(
             "text-xs text-ink-soft",
@@ -119,13 +125,15 @@ export function ChatSection({
             panel && bot.enabled && bot.globallyEnabled && "hidden md:block",
           )}
         >
-          {!bot.globallyEnabled
-            ? "Der Bot ist für alle Chats ausgeschaltet (WhatsApp-Einstellungen)."
-            : bot.enabled
-              ? "Der Bot beantwortet Nachrichten in diesem Chat. Einschalten, wenn du den Kunden selbst betreust."
-              : `${BOT_REASON_LABELS[(bot.disabledReason ?? "MANUAL") as BotDisabledReason]}${
-                  bot.disabledBy ? ` von ${bot.disabledBy}` : ""
-                }${bot.disabledAt ? ` am ${formatDateTime(bot.disabledAt)}` : ""}.`}
+          {bot.notAllowed
+            ? `${BOT_REASON_LABELS[bot.notAllowed as BotDisabledReason]}.`
+            : !bot.globallyEnabled
+              ? "Der Bot ist für alle Chats ausgeschaltet (WhatsApp-Einstellungen)."
+              : bot.enabled
+                ? "Der Bot beantwortet Nachrichten in diesem Chat. Einschalten, wenn du den Kunden selbst betreust."
+                : `${BOT_REASON_LABELS[(bot.disabledReason ?? "MANUAL") as BotDisabledReason]}${
+                    bot.disabledBy ? ` von ${bot.disabledBy}` : ""
+                  }${bot.disabledAt ? ` am ${formatDateTime(bot.disabledAt)}` : ""}.`}
           {!bot.enabled && bot.disabledReason === "BOT_HANDOVER" && bot.handoverNote && (
             <span className="block font-medium text-ink">Grund: {bot.handoverNote}</span>
           )}

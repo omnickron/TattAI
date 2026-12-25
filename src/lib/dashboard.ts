@@ -221,6 +221,7 @@ export async function loadDashboard(user: CurrentUser, now = new Date()) {
       name: true,
       status: true,
       botEnabled: true,
+      botDisabledReason: true,
       // Latest message of the actual chat (customer, bot or tattooer) – no automatic messages
       messages: {
         where: { NOT: { direction: "OUTBOUND", sentByBot: false, sentById: null } },

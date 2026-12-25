@@ -30,20 +30,16 @@ const GREETING = (name: string) =>
  * configured first contact the bot test starts with a generic greeting.
  */
 export async function openingMessages(
-  prisma: Pick<
-    PrismaClient,
-    "messagingSettings" | "whatsAppTemplate" | "introStep" | "appSettings"
-  >,
+  prisma: Pick<PrismaClient, "campaign" | "appSettings">,
   firstName: string,
+  campaignId?: string,
 ): Promise<Array<{ text: string; templateName: string }>> {
-  const [settings, steps, app] = await Promise.all([
-    prisma.messagingSettings.findUnique({ where: { id: 1 } }),
-    prisma.introStep.findMany({ orderBy: { position: "asc" }, include: { template: true } }),
+  const [campaign, app] = await Promise.all([
+    evalCampaign(prisma, campaignId),
     prisma.appSettings.findUnique({ where: { id: 1 } }),
   ]);
-  const first = settings?.firstContactTemplateId
-    ? await prisma.whatsAppTemplate.findUnique({ where: { id: settings.firstContactTemplateId } })
-    : null;
+  const first = campaign?.firstContactTemplate;
+  const steps = campaign?.introSteps ?? [];
   if (!first) return [{ text: GREETING(firstName), templateName: "erstansprache" }];
   const values = { Vorname: firstName, Name: firstName, Studio: app?.studioName || "unser Studio" };
   return [first, ...steps.map((s) => s.template)].map((t) => ({
@@ -52,8 +48,30 @@ export async function openingMessages(
   }));
 }
 
+/**
+ * Campaign whose opening messages and bot notes the bot test uses: the given one, else the
+ * campaign that takes in unknown Meta forms, else the newest active Meta campaign.
+ */
+export async function evalCampaign(prisma: Pick<PrismaClient, "campaign">, campaignId?: string) {
+  const include = {
+    firstContactTemplate: true,
+    introSteps: { orderBy: { position: "asc" as const }, include: { template: true } },
+  };
+  if (campaignId) return prisma.campaign.findUnique({ where: { id: campaignId }, include });
+  return (
+    (await prisma.campaign.findFirst({ where: { isFallback: true }, include })) ??
+    (await prisma.campaign.findFirst({
+      where: { kind: "META", status: "ACTIVE" },
+      orderBy: { createdAt: "desc" },
+      include,
+    }))
+  );
+}
+
 export interface EvalDeps {
   prisma: PrismaClient;
+  /** Campaign to test (default: see evalCampaign) */
+  campaignId?: string;
   brain: BrainClient;
   config: BrainConfig;
   personas?: Persona[];
@@ -325,11 +343,13 @@ async function runPersona(deps: EvalDeps, persona: Persona, index: number): Prom
   const transcript: ChatLine[] = [];
   let cost = 0;
   // The bot test starts where the real flow hands over: after all opening messages
-  const opening = await openingMessages(prisma, persona.firstName);
+  const campaign = await evalCampaign(prisma, deps.campaignId);
+  const opening = await openingMessages(prisma, persona.firstName, campaign?.id);
   const start = now().getTime() - opening.length * 60_000;
   const lead = await prisma.lead.create({
     data: {
       source: "MANUAL",
+      ...(campaign ? { campaignId: campaign.id } : {}),
       name: `${TEST_LEAD_PREFIX}${persona.firstName}`,
       isTest: true,
       phoneE164: `+4915000000${String(index).padStart(3, "0")}`,

@@ -1,4 +1,5 @@
 import { AttachmentThumbs, type ThumbAttachment } from "@/components/attachment-thumbs";
+import { manuallyHandled } from "@/lib/bot/state";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -297,7 +298,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
             {data.manualUnread.map((l) => (
               <li key={l.id}>
                 <Link
-                  href={`/leads/${l.id}#chat`}
+                  href={`/leads/${l.id}?tab=kontakt#chat`}
                   className="flex min-w-0 items-center gap-3 rounded-lg bg-surface p-3 hover:bg-muted"
                 >
                   <Initials name={l.name} />
@@ -622,7 +623,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
               return (
                 <li key={l.id}>
                   <Link
-                    href={`/leads/${l.id}#chat`}
+                    href={`/leads/${l.id}?tab=kontakt#chat`}
                     className="flex gap-3 rounded-lg px-1 py-3 hover:bg-muted/60"
                   >
                     <Initials name={l.name} />
@@ -630,7 +631,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{l.name}</span>
                         <LeadStatusBadge status={l.status} />
-                        {!l.botEnabled && <Badge tone="violet">Bot aus</Badge>}
+                        {manuallyHandled(l) && <Badge tone="violet">Bot aus</Badge>}
                         {m && (
                           <span className="ml-auto text-xs text-ink-soft">
                             {formatRelative(m.sentAt, now)}

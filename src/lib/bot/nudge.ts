@@ -7,7 +7,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { runBotTurn, type BrainDeps } from "./brain";
 import { checkGuard } from "./guard";
-import { isBotGloballyEnabled } from "./state";
+import { botAllowedWhere, isBotGloballyEnabled } from "./state";
 import { quietUntil } from "../whatsapp/throttle";
 import { DEFAULT_TIME_ZONE } from "../time";
 import { BOT_EVENT } from "./inbox";
@@ -27,7 +27,8 @@ export async function dueNudges(prisma: PrismaClient, now: Date, limit = 10) {
       status: "IN_CHAT",
       // Window still open for a while
       lastInboundAt: { gt: new Date(now.getTime() - WINDOW_MS + WINDOW_MARGIN_MS) },
-      consultations: { none: { status: "SCHEDULED", endsAt: { gt: now } } },
+      // Only inquiries from a campaign without any appointment yet (see botAllowedWhere)
+      ...botAllowedWhere,
     },
     select: {
       id: true,
