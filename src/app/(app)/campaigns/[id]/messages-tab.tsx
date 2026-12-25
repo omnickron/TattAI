@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
-import { Button, Field, Input, Select } from "@/components/ui";
+import { Badge, Button, Field, Input, Select } from "@/components/ui";
 import { DIRECT_CAMPAIGN_ID } from "@/lib/campaigns/campaigns";
 import { prisma } from "@/lib/db";
 import { AFTER_CONDITION_LABELS, SESSION_CONDITIONS } from "@/lib/whatsapp/labels";
@@ -94,7 +94,11 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
           title="Ablauf nach dem Lead-Formular"
           description="Welche Nachrichten ein neuer Lead dieser Kampagne bekommt – und wann der Bot übernimmt."
         >
-          <CollapsibleCard title="1. Erstkontakt und Sprachnachricht" summary={openingSummary}>
+          <CollapsibleCard
+            title="1. Erstkontakt und Sprachnachricht"
+            summary={openingSummary}
+            active={Boolean(firstTemplate)}
+          >
             <ActionForm
               action={updateCampaignOpening.bind(null, campaignId)}
               className="grid items-start gap-3 *:mt-0! sm:grid-cols-2"
@@ -146,7 +150,11 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
             </ActionForm>
           </CollapsibleCard>
 
-          <CollapsibleCard title="2. Weitere Erstnachrichten" summary={introSummary}>
+          <CollapsibleCard
+            title="2. Weitere Erstnachrichten"
+            summary={introSummary}
+            active={introSteps.length > 0}
+          >
             <p className="mb-3 text-sm text-ink-soft">
               Nach dem Erstkontakt (Nachricht 1) gehen diese Nachrichten nacheinander raus – je nach
               Einstellung zur nächsten Sendezeit oder direkt nach der Wartezeit (dann gilt die
@@ -215,7 +223,11 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
             </ActionForm>
           </CollapsibleCard>
 
-          <CollapsibleCard title="3. Nachfassen ohne Antwort" summary={followUpSummary}>
+          <CollapsibleCard
+            title="3. Nachfassen ohne Antwort"
+            summary={followUpSummary}
+            active={steps.length > 0}
+          >
             {steps.length === 0 ? (
               <p className="mb-3 text-sm text-ink-soft">Kein Nachfassen eingerichtet.</p>
             ) : (
@@ -279,7 +291,11 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
             : "Erinnerungen vor und Nachrichten nach der Beratung für Leads dieser Kampagne."
         }
       >
-        <CollapsibleCard title="Erinnerungen vor dem Termin" summary={reminderSummary}>
+        <CollapsibleCard
+          title="Erinnerungen vor dem Termin"
+          summary={reminderSummary}
+          active={reminders.length > 0}
+        >
           {reminders.length === 0 ? (
             <p className="mb-3 text-sm text-ink-soft">Keine Erinnerungen eingerichtet.</p>
           ) : (
@@ -367,7 +383,11 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
           </ActionForm>
         </CollapsibleCard>
 
-        <CollapsibleCard title="Nach dem Termin" summary={afterSummary}>
+        <CollapsibleCard
+          title="Nach dem Termin"
+          summary={afterSummary}
+          active={afterRules.length > 0}
+        >
           {afterRules.length === 0 ? (
             <p className="mb-3 text-sm text-ink-soft">
               Keine Nachrichten nach dem Termin eingerichtet.
@@ -411,31 +431,40 @@ export async function MessagesTab({ campaignId }: { campaignId: string }) {
 }
 
 /**
- * Card that starts folded: title and a one-line summary; the settings open with the switch.
- * Native <details>, so it keeps its open state across server action refreshes.
+ * Card that starts folded: title, one-line summary and whether it is in use (aktiv/aus);
+ * "Einstellungen" opens the settings. Native <details>, so it stays open across refreshes.
  */
 function CollapsibleCard({
   title,
   summary,
+  active,
   children,
 }: {
   title: string;
   summary: string;
+  active: boolean;
   children: React.ReactNode;
 }) {
   return (
     <details className="group min-w-0 rounded-xl border border-line bg-surface">
       <summary className="flex cursor-pointer list-none items-center gap-3 p-4 sm:px-5 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">
-          <span className="block font-semibold text-ink">{title}</span>
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-ink">{title}</span>
+            <Badge tone={active ? "green" : "gray"}>{active ? "aktiv" : "aus"}</Badge>
+          </span>
           <span className="block truncate text-sm text-ink-soft">{summary}</span>
         </span>
-        <span className="hidden text-xs text-ink-soft sm:inline">Einstellungen</span>
-        <span
-          aria-hidden
-          className="relative h-6 w-10 shrink-0 rounded-full bg-line transition-colors group-open:bg-ink"
-        >
-          <span className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-surface shadow transition-transform group-open:translate-x-4" />
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink-soft group-hover:text-ink">
+          <span className="hidden sm:inline">Einstellungen</span>
+          <svg
+            aria-hidden
+            viewBox="0 0 20 20"
+            className="h-4 w-4 transition-transform group-open:rotate-180"
+            fill="currentColor"
+          >
+            <path d="M5.2 7.2a.75.75 0 0 1 1.06 0L10 10.94l3.74-3.74a.75.75 0 1 1 1.06 1.06l-4.27 4.27a.75.75 0 0 1-1.06 0L5.2 8.26a.75.75 0 0 1 0-1.06Z" />
+          </svg>
         </span>
       </summary>
       <div className="border-t border-line p-4 sm:p-5">{children}</div>
