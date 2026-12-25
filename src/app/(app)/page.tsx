@@ -2,6 +2,9 @@ import { AttachmentThumbs, type ThumbAttachment } from "@/components/attachment-
 import { manuallyHandled } from "@/lib/bot/state";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { prisma } from "@/lib/db";
 import type { ReactNode } from "react";
 import { LeadStatusBadge } from "@/components/lead-status-badge";
 import { OutcomePanel } from "@/components/outcome-panel";
@@ -194,9 +197,23 @@ function senderLabel(m: { direction: string; sentByBot: boolean; sentById: strin
   return "Automatisch";
 }
 
+/** A navigation that did not come from a page of the app (home screen icon, typed address). */
+function isAppStart(h: Headers): boolean {
+  return h.get("sec-fetch-mode") === "navigate" && h.get("sec-fetch-site") === "none";
+}
+
 export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const user = await requireUser();
   const saved = typeof (await searchParams).saved === "string";
+  // Apps installed before 25.12.2026 still open "/" instead of /launch: a fresh start
+  // (not a click inside the app) honours the user's start page.
+  if (isAppStart(await headers())) {
+    const me = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { startPage: true },
+    });
+    if (me?.startPage === "CALENDAR") redirect("/calendar");
+  }
   const now = new Date();
   const data = await loadDashboard(user, now);
   const firstName = user.name.split(/\s+/)[0];

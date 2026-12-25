@@ -57,6 +57,16 @@ export default async function CampaignPage({ params, searchParams }: PageProps<"
   const requested = CAMPAIGN_TABS.find((t) => t.key === str("tab"))?.key;
   const tab: CampaignTab = requested && tabs.includes(requested) ? requested : "uebersicht";
   const status = CAMPAIGN_STATUS_LABELS[campaign.status];
+  // Migrated campaigns ("Gewinnspiel") are newer than their first leads
+  const firstLead = await prisma.lead.findFirst({
+    where: { campaignId: campaign.id },
+    orderBy: { createdAt: "asc" },
+    select: { createdAt: true },
+  });
+  const since =
+    firstLead && firstLead.createdAt < campaign.createdAt
+      ? firstLead.createdAt
+      : campaign.createdAt;
 
   return (
     <>
@@ -75,7 +85,7 @@ export default async function CampaignPage({ params, searchParams }: PageProps<"
               <Badge tone={status.tone}>{status.label}</Badge>
             )}
             {campaign.isFallback && <Badge tone="blue">Neue Formulare landen hier</Badge>}
-            {!direct && <span>Seit {formatDate(campaign.createdAt)}</span>}
+            {!direct && <span>Seit {formatDate(since)}</span>}
             {campaign.description && <span>· {campaign.description}</span>}
           </span>
         }
