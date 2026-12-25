@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { sessionRevenueCents } from "@/lib/outcomes/session-revenue";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SwipeNav } from "./swipe-nav";
 import { ButtonLink, cn, PageHeader, Select, Button } from "@/components/ui";
 import { requireUser } from "@/lib/auth/session";
 import { loadExternalEntries } from "@/lib/calendar/external";
@@ -612,201 +613,206 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
         )}
       </div>
 
-      {/* Time grid (TeamUp-like): also used on mobile with narrow day columns */}
-      <div className="-mx-4 overflow-hidden border-y border-line bg-surface [--tc:2.6rem] sm:mx-0 sm:rounded-xl sm:border md:[--tc:3.5rem]">
-        <div
-          className="grid border-b border-line"
-          style={{ gridTemplateColumns: `var(--tc) repeat(${dayCount}, minmax(0, 1fr))` }}
-        >
-          <div className="flex items-center justify-center text-[11px] font-medium text-ink-soft">
-            KW{isoWeek(first)}
-          </div>
-          {days.map((d) => (
-            <Link
-              key={d}
-              href={href({ view: "day", date: d })}
-              aria-current={d === today ? "date" : undefined}
-              className={cn(
-                "flex flex-col items-center border-l border-line px-0.5 py-1.5 leading-tight hover:bg-muted",
-                d === today ? "bg-accent/10 text-accent" : "text-ink",
-              )}
-            >
-              <span className="text-lg font-semibold tabular-nums md:text-xl">
-                {Number(d.slice(8))}
-              </span>
-              <span className={cn("text-[11px]", d === today ? "text-accent" : "text-ink-soft")}>
-                {view === "week"
-                  ? weekdayShort.format(asUtcDate(d)).replace(".", "")
-                  : longDay.format(asUtcDate(d))}
-              </span>
-            </Link>
-          ))}
-        </div>
-        {allDay.length > 0 && (
+      {/* Time grid (TeamUp-like): also used on mobile with narrow day columns; swipe = prev/next */}
+      <SwipeNav
+        prevHref={href({ date: addDays(date, -step) })}
+        nextHref={href({ date: addDays(date, step) })}
+      >
+        <div className="-mx-4 overflow-hidden border-y border-line bg-surface [--tc:2.6rem] sm:mx-0 sm:rounded-xl sm:border md:[--tc:3.5rem]">
           <div
             className="grid border-b border-line"
             style={{ gridTemplateColumns: `var(--tc) repeat(${dayCount}, minmax(0, 1fr))` }}
           >
-            <div />
+            <div className="flex items-center justify-center text-[11px] font-medium text-ink-soft">
+              KW{isoWeek(first)}
+            </div>
             {days.map((d) => (
-              <div
+              <Link
                 key={d}
-                className={cn("space-y-1 border-l border-line p-0.5", d === today && TODAY_BG)}
+                href={href({ view: "day", date: d })}
+                aria-current={d === today ? "date" : undefined}
+                className={cn(
+                  "flex flex-col items-center border-l border-line px-0.5 py-1.5 leading-tight hover:bg-muted",
+                  d === today ? "bg-accent/10 text-accent" : "text-ink",
+                )}
               >
-                {allDay
+                <span className="text-lg font-semibold tabular-nums md:text-xl">
+                  {Number(d.slice(8))}
+                </span>
+                <span className={cn("text-[11px]", d === today ? "text-accent" : "text-ink-soft")}>
+                  {view === "week"
+                    ? weekdayShort.format(asUtcDate(d)).replace(".", "")
+                    : longDay.format(asUtcDate(d))}
+                </span>
+              </Link>
+            ))}
+          </div>
+          {allDay.length > 0 && (
+            <div
+              className="grid border-b border-line"
+              style={{ gridTemplateColumns: `var(--tc) repeat(${dayCount}, minmax(0, 1fr))` }}
+            >
+              <div />
+              {days.map((d) => (
+                <div
+                  key={d}
+                  className={cn("space-y-1 border-l border-line p-0.5", d === today && TODAY_BG)}
+                >
+                  {allDay
+                    .filter((i) => i.day === d)
+                    .map((i) =>
+                      i.kind === "BLOCKER" ? (
+                        <BlockerChip
+                          key={i.id}
+                          id={i.blockId!}
+                          canDelete={canDeleteBlock(i)}
+                          className={cn(
+                            "block w-full truncate rounded-md border-l-4 px-1 py-1 text-xs font-medium",
+                            i.external ? "text-ink" : i.tone,
+                          )}
+                          style={i.external ? tintStyle(i.color) : BLOCK_TEXTURE}
+                        >
+                          {i.note || (i.external ? "Belegt" : "Blocker")}
+                          {showNames && (
+                            <span className="hidden md:inline">{` · ${i.tattooerName}`}</span>
+                          )}
+                        </BlockerChip>
+                      ) : (
+                        <ItemChip
+                          key={i.id}
+                          item={i}
+                          title={
+                            i.foreign
+                              ? `Tattoo-Termin · ${i.tattooerName} (ohne Uhrzeit)`
+                              : `Tattoo-Termin ${i.sessionNumber} · ${i.leadName} · ${i.tattooerName} (ohne Uhrzeit)`
+                          }
+                          className={cn(
+                            "block w-full truncate rounded-md px-1 py-1 text-xs font-medium",
+                            i.tone,
+                          )}
+                          style={{ ...TATTOO_TEXTURE, ...colorStyle(i) }}
+                        >
+                          {i.foreign ? `Tattoo · ${i.tattooerName}` : i.leadName}
+                        </ItemChip>
+                      ),
+                    )}
+                </div>
+              ))}
+            </div>
+          )}
+          <div
+            className="grid"
+            style={{ gridTemplateColumns: `var(--tc) repeat(${dayCount}, minmax(0, 1fr))` }}
+          >
+            <div className="relative">
+              {hours.map((h) => (
+                <div
+                  key={h}
+                  className="pr-1 text-right text-[11px] text-ink-soft tabular-nums md:pr-2"
+                  style={{ height: 60 * PX_PER_MIN }}
+                >
+                  <span className="relative -top-2">
+                    {h > startHour ? `${String(h).padStart(2, "0")}:00` : ""}
+                  </span>
+                </div>
+              ))}
+            </div>
+            {days.map((d) => (
+              <div key={d} className={cn("relative border-l border-line", d === today && TODAY_BG)}>
+                {hours.map((h) => (
+                  <div
+                    key={h}
+                    className="border-t border-line/60 first:border-t-0"
+                    style={{ height: 60 * PX_PER_MIN }}
+                  />
+                ))}
+                {canCreate && <ClickLayer day={d} startHour={startHour} pxPerMin={PX_PER_MIN} />}
+                {items
                   .filter((i) => i.day === d)
-                  .map((i) =>
-                    i.kind === "BLOCKER" ? (
-                      <BlockerChip
-                        key={i.id}
-                        id={i.blockId!}
-                        canDelete={canDeleteBlock(i)}
-                        className={cn(
-                          "block w-full truncate rounded-md border-l-4 px-1 py-1 text-xs font-medium",
-                          i.external ? "text-ink" : i.tone,
-                        )}
-                        style={i.external ? tintStyle(i.color) : BLOCK_TEXTURE}
-                      >
-                        {i.note || (i.external ? "Belegt" : "Blocker")}
-                        {showNames && (
-                          <span className="hidden md:inline">{` · ${i.tattooerName}`}</span>
-                        )}
-                      </BlockerChip>
-                    ) : (
+                  .map((i) => {
+                    const box = {
+                      top: (i.startMin - startHour * 60) * PX_PER_MIN,
+                      height: Math.max(22, (i.endMin - i.startMin) * PX_PER_MIN - 2),
+                      left: `calc(${(i.lane / i.lanes) * 100}% + 2px)`,
+                      width: `calc(${100 / i.lanes}% - 4px)`,
+                    };
+                    if (i.kind === "BLOCKER") {
+                      return (
+                        <BlockerChip
+                          key={i.id}
+                          id={i.blockId!}
+                          canDelete={canDeleteBlock(i)}
+                          className={cn(
+                            "absolute z-[1] overflow-hidden rounded-md border-l-4 px-1 py-1 text-xs leading-tight",
+                            WRAP,
+                            i.external ? "text-ink" : i.tone,
+                          )}
+                          style={{ ...(i.external ? tintStyle(i.color) : BLOCK_TEXTURE), ...box }}
+                        >
+                          <span className="block font-medium">
+                            {i.note || (i.external ? "Belegt" : "Blocker")}
+                          </span>
+                          <span className="hidden opacity-80 tabular-nums md:block">
+                            {formatTimeOfDay(i.startMin)}–{formatTimeOfDay(i.endMin % 1440)}
+                            {showNames && ` · ${i.tattooerName}`}
+                          </span>
+                        </BlockerChip>
+                      );
+                    }
+                    return (
                       <ItemChip
                         key={i.id}
                         item={i}
                         title={
                           i.foreign
-                            ? `Tattoo-Termin · ${i.tattooerName} (ohne Uhrzeit)`
-                            : `Tattoo-Termin ${i.sessionNumber} · ${i.leadName} · ${i.tattooerName} (ohne Uhrzeit)`
+                            ? `${i.kind === "TATTOO" ? "Tattoo-Termin" : "Beratung"} · ${i.tattooerName}`
+                            : `${i.kind === "TATTOO" ? `Tattoo-Termin ${i.sessionNumber}` : "Beratung"} · ${i.leadName} · ${i.tattooerName}`
                         }
                         className={cn(
-                          "block w-full truncate rounded-md px-1 py-1 text-xs font-medium",
+                          "absolute z-[1] overflow-hidden rounded-md px-1 py-1 text-left text-xs leading-tight shadow-sm hover:z-10 hover:shadow md:text-[13px]",
+                          WRAP,
                           i.tone,
                         )}
-                        style={{ ...TATTOO_TEXTURE, ...colorStyle(i) }}
-                      >
-                        {i.foreign ? `Tattoo · ${i.tattooerName}` : i.leadName}
-                      </ItemChip>
-                    ),
-                  )}
-              </div>
-            ))}
-          </div>
-        )}
-        <div
-          className="grid"
-          style={{ gridTemplateColumns: `var(--tc) repeat(${dayCount}, minmax(0, 1fr))` }}
-        >
-          <div className="relative">
-            {hours.map((h) => (
-              <div
-                key={h}
-                className="pr-1 text-right text-[11px] text-ink-soft tabular-nums md:pr-2"
-                style={{ height: 60 * PX_PER_MIN }}
-              >
-                <span className="relative -top-2">
-                  {h > startHour ? `${String(h).padStart(2, "0")}:00` : ""}
-                </span>
-              </div>
-            ))}
-          </div>
-          {days.map((d) => (
-            <div key={d} className={cn("relative border-l border-line", d === today && TODAY_BG)}>
-              {hours.map((h) => (
-                <div
-                  key={h}
-                  className="border-t border-line/60 first:border-t-0"
-                  style={{ height: 60 * PX_PER_MIN }}
-                />
-              ))}
-              {canCreate && <ClickLayer day={d} startHour={startHour} pxPerMin={PX_PER_MIN} />}
-              {items
-                .filter((i) => i.day === d)
-                .map((i) => {
-                  const box = {
-                    top: (i.startMin - startHour * 60) * PX_PER_MIN,
-                    height: Math.max(22, (i.endMin - i.startMin) * PX_PER_MIN - 2),
-                    left: `calc(${(i.lane / i.lanes) * 100}% + 2px)`,
-                    width: `calc(${100 / i.lanes}% - 4px)`,
-                  };
-                  if (i.kind === "BLOCKER") {
-                    return (
-                      <BlockerChip
-                        key={i.id}
-                        id={i.blockId!}
-                        canDelete={canDeleteBlock(i)}
-                        className={cn(
-                          "absolute z-[1] overflow-hidden rounded-md border-l-4 px-1 py-1 text-xs leading-tight",
-                          WRAP,
-                          i.external ? "text-ink" : i.tone,
-                        )}
-                        style={{ ...(i.external ? tintStyle(i.color) : BLOCK_TEXTURE), ...box }}
+                        style={{
+                          ...(i.kind === "TATTOO" ? TATTOO_TEXTURE : {}),
+                          ...colorStyle(i),
+                          ...box,
+                        }}
                       >
                         <span className="block font-medium">
-                          {i.note || (i.external ? "Belegt" : "Blocker")}
+                          {i.foreign ? (
+                            `${i.kind === "TATTOO" ? "Tattoo" : "Beratung"} · ${i.tattooerName}`
+                          ) : (
+                            <>
+                              {i.kind === "TATTOO" ? "Tattoo: " : "Beratung: "}
+                              {i.mode === "PHONE" && "☎ "}
+                              {i.leadName}
+                              {showNames &&
+                                (isAdmin || i.tattooerId !== ownId) &&
+                                ` (${i.tattooerName})`}
+                            </>
+                          )}
                         </span>
                         <span className="hidden opacity-80 tabular-nums md:block">
                           {formatTimeOfDay(i.startMin)}–{formatTimeOfDay(i.endMin % 1440)}
-                          {showNames && ` · ${i.tattooerName}`}
                         </span>
-                      </BlockerChip>
+                      </ItemChip>
                     );
-                  }
-                  return (
-                    <ItemChip
-                      key={i.id}
-                      item={i}
-                      title={
-                        i.foreign
-                          ? `${i.kind === "TATTOO" ? "Tattoo-Termin" : "Beratung"} · ${i.tattooerName}`
-                          : `${i.kind === "TATTOO" ? `Tattoo-Termin ${i.sessionNumber}` : "Beratung"} · ${i.leadName} · ${i.tattooerName}`
-                      }
-                      className={cn(
-                        "absolute z-[1] overflow-hidden rounded-md px-1 py-1 text-left text-xs leading-tight shadow-sm hover:z-10 hover:shadow md:text-[13px]",
-                        WRAP,
-                        i.tone,
-                      )}
-                      style={{
-                        ...(i.kind === "TATTOO" ? TATTOO_TEXTURE : {}),
-                        ...colorStyle(i),
-                        ...box,
-                      }}
-                    >
-                      <span className="block font-medium">
-                        {i.foreign ? (
-                          `${i.kind === "TATTOO" ? "Tattoo" : "Beratung"} · ${i.tattooerName}`
-                        ) : (
-                          <>
-                            {i.kind === "TATTOO" ? "Tattoo: " : "Beratung: "}
-                            {i.mode === "PHONE" && "☎ "}
-                            {i.leadName}
-                            {showNames &&
-                              (isAdmin || i.tattooerId !== ownId) &&
-                              ` (${i.tattooerName})`}
-                          </>
-                        )}
-                      </span>
-                      <span className="hidden opacity-80 tabular-nums md:block">
-                        {formatTimeOfDay(i.startMin)}–{formatTimeOfDay(i.endMin % 1440)}
-                      </span>
-                    </ItemChip>
-                  );
-                })}
-              {d === today && nowMin >= startHour * 60 && nowMin <= endHour * 60 && (
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute inset-x-0 z-[5] h-0.5 bg-accent"
-                  style={{ top: (nowMin - startHour * 60) * PX_PER_MIN }}
-                >
-                  <span className="absolute -top-[5px] -left-[6px] size-3 rounded-full bg-accent" />
-                </div>
-              )}
-            </div>
-          ))}
+                  })}
+                {d === today && nowMin >= startHour * 60 && nowMin <= endHour * 60 && (
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute inset-x-0 z-[5] h-0.5 bg-accent"
+                    style={{ top: (nowMin - startHour * 60) * PX_PER_MIN }}
+                  >
+                    <span className="absolute -top-[5px] -left-[6px] size-3 rounded-full bg-accent" />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      </SwipeNav>
       {canCreate && (
         <AddEntryButton variant="fab" date={date < today ? today : date} className="md:hidden" />
       )}
