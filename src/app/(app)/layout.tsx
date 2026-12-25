@@ -16,6 +16,8 @@ import { isOperator } from "@/lib/auth/operator";
 import { loadWorkerHealth } from "@/lib/worker/health";
 import { vapidPublicKey } from "@/lib/push";
 import { signOutAction } from "./actions";
+import { OutcomeReminder } from "@/components/outcome-reminder";
+import { needsOutcomeReminder } from "@/lib/outcomes/overdue";
 import { listCampaigns } from "@/lib/campaigns/campaigns";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
@@ -30,6 +32,28 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       ...(isAdmin ? {} : { tattooerId: user.tattooerProfile?.id ?? "__none__" }),
     },
   });
+  // Tattooers (also admins who tattoo): popup when their own outcomes are overdue
+  const ownProfileId = user.tattooerProfile?.id ?? null;
+  const ownOpen = ownProfileId
+    ? await prisma.consultation.aggregate({
+        where: {
+          status: "SCHEDULED",
+          endsAt: { lte: new Date() },
+          lead: { isTest: false },
+          tattooerId: ownProfileId,
+        },
+        _count: true,
+        _min: { endsAt: true },
+      })
+    : null;
+  const reminder =
+    ownOpen &&
+    needsOutcomeReminder({ count: ownOpen._count, oldestEndsAt: ownOpen._min.endsAt }, new Date())
+      ? {
+          count: ownOpen._count,
+          oldestDays: Math.floor((new Date().getTime() - ownOpen._min.endsAt!.getTime()) / 86_400_000),
+        }
+      : null;
   // Tattoo sessions that are over without "erschienen / nicht erschienen"
   const openAttendance = await prisma.tattooBooking.count({
     where: missingAttendanceWhere(
@@ -202,6 +226,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         }
       />
       <PullToRefresh />
+      {reminder && <OutcomeReminder count={reminder.count} oldestDays={reminder.oldestDays} />}
       <div className="lg:pl-60 print:pl-0">
         <main className="mx-auto max-w-6xl has-[[data-flush]]:mx-0 has-[[data-flush]]:max-w-none px-4 py-6 pb-16 sm:px-6 lg:px-8 lg:py-8 print:max-w-none print:p-0">
           {children}
