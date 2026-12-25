@@ -46,3 +46,6 @@ next-env.d.ts
 
 # private customer files (reference images)
 /storage/
+
+# Generated reverse proxy config (deploy/render-caddy.sh)
+/deploy/caddy/

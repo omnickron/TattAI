@@ -1,5 +1,8 @@
-# Production stack for a single EU server (e.g. IONOS VPS, 4 GB RAM).
-# Usage (in repo root): docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d --build
+# Production stack of ONE NEEDL instance (database, migrations, app, worker).
+# Several instances can run on one server (e.g. IONOS VPS): each is its own compose project
+# with its own .env, database and files; the shared Caddy (docker-compose.proxy.yml) routes
+# by domain. Start and update everything with deploy/update.sh.
+# NEEDL_ENV_FILE: the instance's .env (default: the main instance's .env in the repo root).
 services:
   db:
     image: postgres:16-alpine
@@ -17,28 +20,37 @@ services:
 
   migrate:
     build: { context: .., target: builder }
-    env_file: ../.env
+    # Built once by the main instance, reused by every other instance (--no-build)
+    image: needl-builder:latest
+    env_file: ${NEEDL_ENV_FILE:-../.env}
     command: npx prisma migrate deploy
     depends_on:
       db: { condition: service_healthy }
 
   app:
     build: { context: .., target: runner }
+    image: needl-runner:latest
     restart: unless-stopped
-    env_file: ../.env
+    env_file: ${NEEDL_ENV_FILE:-../.env}
     environment:
       NODE_ENV: production
       MEDIA_STORAGE_DIR: /data/media
     volumes:
       - media-data:/data/media
+    networks:
+      default:
+      # Reached by the shared Caddy as "<INSTANCE_NAME>-app"
+      proxy:
+        aliases: ["${INSTANCE_NAME:-main}-app"]
     depends_on:
       migrate: { condition: service_completed_successfully }
 
   # Background worker: WhatsApp sending (staggered) and retries of failed Meta lead fetches.
   worker:
     build: { context: .., target: builder }
+    image: needl-builder:latest
     restart: unless-stopped
-    env_file: ../.env
+    env_file: ${NEEDL_ENV_FILE:-../.env}
     command: npx tsx scripts/worker.ts
     user: "1001:1001"
     environment:
@@ -48,21 +60,12 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports: ["80:80", "443:443"]
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN}
-      # Public website (e.g. needl-booker.de); optional, the fallback is a local-only name
-      SITE_DOMAIN: ${SITE_DOMAIN:-needl-site.localhost}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-    depends_on: [app]
-
 volumes:
   db-data:
   # Private customer files (reference images), shared by app and worker
   media-data:
-  caddy-data:
+
+networks:
+  proxy:
+    external: true
+    name: needl-proxy

@@ -1,0 +1,23 @@
+# Shared reverse proxy for all NEEDL instances on this server (HTTPS certificates included).
+# deploy/render-caddy.sh writes deploy/caddy/Caddyfile from the instances' .env files;
+# deploy/update.sh starts and reloads it. Project name: needl-proxy.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+    networks: [proxy]
+
+volumes:
+  # Certificates; the volume of the former built-in Caddy is reused (no new certificates)
+  caddy-data:
+    external: true
+    name: ${CADDY_DATA_VOLUME:?set CADDY_DATA_VOLUME}
+
+networks:
+  proxy:
+    external: true
+    name: needl-proxy
