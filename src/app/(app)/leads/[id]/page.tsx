@@ -176,22 +176,35 @@ export default async function LeadPage({ params, searchParams }: PageProps<"/lea
                       "–"
                     )}
                   </Row>
+                  <Row label="Instagram">
+                    {lead.contact?.instagram ? (
+                      <a
+                        className="underline-offset-2 hover:underline"
+                        href={`https://instagram.com/${lead.contact.instagram}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        @{lead.contact.instagram}
+                      </a>
+                    ) : (
+                      <Link
+                        href={`/leads/${lead.id}?tab=bearbeiten`}
+                        className="text-ink-soft underline-offset-2 hover:underline"
+                      >
+                        eintragen
+                      </Link>
+                    )}
+                  </Row>
                   <Row label="WhatsApp-Einwilligung">
                     {lead.whatsappConsent ? (
-                      <span className="space-y-1">
-                        <Badge tone="green">erteilt</Badge>{" "}
-                        <span className="text-ink-soft">
-                          am {formatDateTime(lead.whatsappConsentAt)}
-                        </span>
-                        {/* The exact wording is only relevant for the admin (proof of consent). */}
-                        {isAdmin && lead.whatsappConsentText && (
-                          <span className="mt-1 block rounded-lg bg-muted p-2 text-xs text-ink-soft">
-                            „{lead.whatsappConsentText}“
-                          </span>
-                        )}
+                      <span
+                        className="text-emerald-700 dark:text-emerald-400"
+                        title={`Erteilt am ${formatDateTime(lead.whatsappConsentAt)}`}
+                      >
+                        ✓ ja
                       </span>
                     ) : (
-                      <Badge tone="amber">nicht erteilt</Badge>
+                      <span className="text-red-600">✗ nein</span>
                     )}
                   </Row>
                   <Row label="Eingang">{formatDateTime(lead.createdAt)}</Row>

@@ -66,7 +66,6 @@ function customersWhere(user: CurrentUser): Prisma.LeadWhereInput {
   };
 }
 
-
 const inquirySelect = {
   id: true,
   name: true,
@@ -226,6 +225,7 @@ export async function getLeadForUser(user: CurrentUser, id: string) {
     where: { AND: [leadScope(user), { id }] },
     include: {
       campaign: { select: { id: true, name: true, kind: true } },
+      contact: { select: { instagram: true } },
       notes: { orderBy: { createdAt: "desc" }, include: { author: { select: { name: true } } } },
       consultations: {
         orderBy: { startsAt: "desc" },
