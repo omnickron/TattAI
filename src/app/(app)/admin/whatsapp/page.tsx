@@ -35,6 +35,9 @@ import {
   updateMessagingSettings,
 } from "./actions";
 import { WhatsAppTabs } from "./tabs";
+import { ConnectCard } from "./connect-card";
+import { signupConfig } from "@/lib/whatsapp/embedded-signup";
+import { setting } from "@/lib/integrations/store";
 
 export const metadata: Metadata = { title: "WhatsApp" };
 
@@ -50,6 +53,8 @@ function Stat({ label, value, hint }: { label: string; value: React.ReactNode; h
 
 export default async function WhatsAppPage() {
   await requireAdmin();
+  const signup = signupConfig();
+  const phoneNumberId = setting("WHATSAPP_PHONE_NUMBER_ID") ?? null;
   const settings = await loadMessagingSettings(prisma);
   const now = new Date();
   const cfg = throttleConfig(settings, APP_TIMEZONE);
@@ -111,6 +116,12 @@ export default async function WhatsAppPage() {
         description="Versand über eure eine WhatsApp-Nummer – gestaffelt, damit sie nicht als Spam auffällt. Die Nachrichten selbst stellt ihr pro Kampagne ein."
       />
       <WhatsAppTabs active="sending" />
+      {signup && (
+        <ConnectCard
+          config={signup}
+          connected={phoneNumberId && !isWhatsAppMock() ? { phoneNumberId } : null}
+        />
+      )}
 
       {isWhatsAppMock() && (
         <p className="mb-4 rounded-lg border border-dashed border-line p-3 text-sm text-ink-soft">
