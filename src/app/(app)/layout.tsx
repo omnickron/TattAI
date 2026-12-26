@@ -104,7 +104,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         { href: "/chats", label: "Chats", icon: "whatsapp", badge: manualUnread },
         { href: "/leads", label: "Kontakte", icon: "leads" },
         ...(user.tattooerProfile
-          ? [{ href: "/availability", label: "Verfügbarkeit", icon: "availability" as const }]
+          ? [
+              { href: "/availability", label: "Verfügbarkeit", icon: "availability" as const },
+              { href: "/profile", label: "Mein Profil", icon: "profile" as const },
+            ]
           : []),
         { href: "/orders", label: "Bestellliste", icon: "orders", badge: openOrders },
       ],
