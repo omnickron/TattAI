@@ -7,6 +7,8 @@ import type { CampaignStatus, PrismaClient } from "@/generated/prisma/client";
 
 /** System campaign for contacts created by hand ("Ohne Kampagne"). */
 export const DIRECT_CAMPAIGN_ID = "direct";
+/** "Profil": requests from the public tattooer profiles (system row, always there). */
+export const PROFILE_CAMPAIGN_ID = "profile";
 
 export const CAMPAIGN_STATUS_LABELS: Record<
   CampaignStatus,
@@ -35,7 +37,7 @@ export async function campaignForForm(
   const fallback =
     (await prisma.campaign.findFirst({ where: { kind: "META", isFallback: true } })) ??
     (await prisma.campaign.findFirst({
-      where: { kind: "META", status: { not: "ARCHIVED" } },
+      where: { kind: "META", status: { not: "ARCHIVED" }, NOT: { id: PROFILE_CAMPAIGN_ID } },
       orderBy: { createdAt: "desc" },
     }));
   if (!fallback) return DIRECT_CAMPAIGN_ID;

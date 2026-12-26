@@ -1,6 +1,6 @@
 /** Creating and editing campaigns and their Meta lead forms (admin). */
 import type { CampaignStatus, PrismaClient } from "@/generated/prisma/client";
-import { DIRECT_CAMPAIGN_ID } from "./campaigns";
+import { DIRECT_CAMPAIGN_ID, PROFILE_CAMPAIGN_ID } from "./campaigns";
 
 export class CampaignError extends Error {}
 
@@ -143,6 +143,8 @@ export async function updateCampaign(
   input: { name: string; description?: string; status: CampaignStatus },
 ) {
   const c = await metaCampaign(prisma, id);
+  if (c.id === PROFILE_CAMPAIGN_ID && input.status === "ARCHIVED")
+    throw new CampaignError("Die Kampagne „Profil“ gibt es immer – pausieren geht, beenden nicht.");
   if (c.isFallback && input.status === "ARCHIVED")
     throw new CampaignError(
       "Diese Kampagne nimmt Leads aus nicht zugeordneten Formularen auf. Bitte zuerst eine andere Kampagne dafür wählen.",
@@ -160,6 +162,8 @@ export async function updateCampaign(
 /** Leads from forms no campaign claims go to this campaign (exactly one). */
 export async function setFallbackCampaign(prisma: Db, id: string) {
   const c = await metaCampaign(prisma, id);
+  if (c.id === PROFILE_CAMPAIGN_ID)
+    throw new CampaignError("„Profil“ nimmt nur Anfragen von den Profilseiten auf.");
   if (c.status === "ARCHIVED")
     throw new CampaignError("Eine beendete Kampagne kann keine neuen Leads aufnehmen.");
   await prisma.$transaction([
@@ -174,6 +178,8 @@ export async function assignForm(
   input: { metaFormId: string; campaignId: string; label?: string | null },
 ) {
   await metaCampaign(prisma, input.campaignId);
+  if (input.campaignId === PROFILE_CAMPAIGN_ID)
+    throw new CampaignError("„Profil“ nimmt keine Meta-Formulare auf.");
   // Forms already known (from a lead) keep their id as Meta sent it; new ones are checked
   const known = await prisma.campaignForm.findUnique({
     where: { metaFormId: input.metaFormId.trim() },

@@ -215,7 +215,11 @@ export default async function LeadPage({ params, searchParams }: PageProps<"/lea
                 <CardTitle>Herkunft</CardTitle>
                 <dl>
                   <Row label="Quelle">
-                    {lead.source === "META_LEAD_AD" ? "Meta Lead-Formular" : "Manuell"}
+                    {lead.source === "META_LEAD_AD"
+                      ? "Meta Lead-Formular"
+                      : lead.source === "PROFILE"
+                        ? "Profilseite (Termin anfragen)"
+                        : "Manuell"}
                   </Row>
                   {lead.metaPlatform && (
                     <Row label="Plattform">

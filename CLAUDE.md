@@ -22,6 +22,7 @@ Sprache der Oberfläche und aller Texte für Nutzer: Deutsch. Code, Variablen un
 - Lead-Quelle: Meta Instant-Formular (Lead Ads). Felder: Name, Telefonnummer, optional E-Mail. Kein Click-to-WhatsApp.
 - Das Tattoo-Anliegen wird nicht im Formular, sondern vom Chatbot im WhatsApp-Chat geklärt.
 - Keine Altersabfrage in der App oder im Chat (wird persönlich geklärt).
+- Öffentliches Tätowierer-Profil (Entscheidungen vom 26.12.2026): Jeder Tätowierer pflegt unter „Mein Profil“ eine öffentliche Seite unter `<App-Adresse>/@name` (Name, Kurztext, Stile, Galerie, Instagram, Farbe, Hell/Dunkel, Schrift, Studio optional). „Termin anfragen“ legt Kontakt und Anfrage in der festen Kampagne „Profil“ an (Bot dort aus, später einschaltbar), fest beim jeweiligen Tätowierer; mit WhatsApp-Einwilligung im Formular geht die Erstnachricht per Vorlage raus.
 - Kalender: Google Kalender oder TeamUp, pro Tätowierer wählbar. Bei TeamUp teilt sich das Studio einen Kalender; jeder Tätowierer hat dort seinen eigenen Unterkalender (in NEEDL wählbar), und das eingebaute Feld (im Studio „Künstler“ genannt) hält fest, wem ein Termin gehört. NEEDL braucht dafür nur einen Freigabe-Link mit „Modify“, keine Admin-Rechte (Entscheidung vom 06.11.2026). Ganztägige TeamUp-Einträge bedeuten „ist im Studio“ und blockieren keine Beratungen; Abwesenheiten werden in NEEDL eingetragen (Entscheidung vom 20.11.2026). Login bleibt Google.
 - Tattoo-Umsatz wird manuell in der App erfasst. Es gibt keine Kassensoftware.
 - Die App ist die Quelle der Wahrheit für Leads und Termine, Google Kalender wird synchronisiert.
@@ -144,7 +145,6 @@ Nach jeder Phase lauffähigen Stand liefern, bevor die nächste beginnt.
 
 ## Offene Punkte
 - **Einverständniserklärung online (To-do vom 26.12.2026):** Pro Tattoo-Termin einen Link erzeugen, über den der Kunde die Einverständniserklärung zum Tätowieren vor dem Termin online ausfüllt und unterschreibt; das Ergebnis wird am Termin bzw. Kontakt gespeichert.
-- **Öffentliches Tätowierer-Profil (To-do vom 26.12.2026, größerer Umbau):** Jeder Tätowierer bekommt eine eigene öffentliche Seite (Link z. B. für die Instagram-Bio) mit Kurzvorstellung, Arbeiten (Bilder), Stilrichtungen usw. Dafür Einstellungen: Bilder hochladen, Texte, Farben, Schriftstile.
 - NEEDL als Meta-Tech-Anbieter: 1. öffentliche Website needl-booker.de (Startseite, Impressum, Datenschutz, Nutzungsbedingungen, Datenlöschung), 2. Unternehmensverifizierung des NEEDL-Portfolios, 3. „Mit Facebook verbinden“ (Embedded Signup) für WhatsApp und Leads, 4. App-Prüfung und Tech-Anbieter-Status. Bis dahin: Leads über Partner-Freigabe der Studio-Seite, WhatsApp über das Portfolio des Studios.
 - Texte der WhatsApp-Templates und Einwilligungstext im Formular.
 

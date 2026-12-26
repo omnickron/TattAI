@@ -37,7 +37,7 @@ export interface ReportLead {
   createdAt: Date;
   campaignId: string | null;
   campaignName: string | null;
-  source: "META_LEAD_AD" | "MANUAL";
+  source: "META_LEAD_AD" | "MANUAL" | "PROFILE";
   consultations: ReportConsultation[];
 }
 
