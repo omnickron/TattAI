@@ -51,7 +51,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     needsOutcomeReminder({ count: ownOpen._count, oldestEndsAt: ownOpen._min.endsAt }, new Date())
       ? {
           count: ownOpen._count,
-          oldestDays: Math.floor((new Date().getTime() - ownOpen._min.endsAt!.getTime()) / 86_400_000),
+          oldestDays: Math.floor(
+            (new Date().getTime() - ownOpen._min.endsAt!.getTime()) / 86_400_000,
+          ),
         }
       : null;
   // Tattoo sessions that are over without "erschienen / nicht erschienen"

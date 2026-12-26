@@ -233,7 +233,15 @@ export async function getLeadForUser(user: CurrentUser, id: string) {
         orderBy: { startsAt: "desc" },
         include: {
           tattooer: { include: { user: { select: { name: true } } } },
-          tattooBookings: { orderBy: { sessionNumber: "asc" } },
+          tattooBookings: {
+            orderBy: { sessionNumber: "asc" },
+            include: {
+              consentRecords: {
+                orderBy: { createdAt: "desc" },
+                select: { id: true, token: true, submittedAt: true },
+              },
+            },
+          },
           followUpContacts: { orderBy: { recordedAt: "asc" } },
           attachments: {
             where: { status: { in: ["STORED", "PENDING"] } },

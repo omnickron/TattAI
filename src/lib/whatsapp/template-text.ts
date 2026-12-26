@@ -16,6 +16,10 @@ export const TEMPLATE_VARIABLES = {
     example: "Donnerstag, 26. November",
   },
   TattooUhrzeit: { description: "Uhrzeit des nächsten Tattoo-Termins", example: "14:00" },
+  Link: {
+    description: "Link zur Einverständniserklärung (nur dafür)",
+    example: "https://app.needl-booker.de/sign/abc123",
+  },
 } as const;
 
 export type TemplateVariable = keyof typeof TEMPLATE_VARIABLES;
@@ -84,7 +88,13 @@ export function exampleValues(): Record<TemplateVariable, string> {
 
 /** Variables available per purpose (appointment data only exists for reminders). */
 export const ALLOWED_VARIABLES: Record<
-  "FIRST_CONTACT" | "FOLLOW_UP" | "REMINDER" | "AFTER_CONSULTATION" | "RECONNECT" | "BROADCAST",
+  | "FIRST_CONTACT"
+  | "FOLLOW_UP"
+  | "REMINDER"
+  | "AFTER_CONSULTATION"
+  | "RECONNECT"
+  | "BROADCAST"
+  | "CONSENT",
   TemplateVariable[]
 > = {
   FIRST_CONTACT: ["Vorname", "Name", "Studio"],
@@ -92,6 +102,7 @@ export const ALLOWED_VARIABLES: Record<
   RECONNECT: ["Vorname", "Name", "Studio"],
   // Broadcasts and automations; Tätowierer = the one of the session (automations only)
   BROADCAST: ["Vorname", "Name", "Studio", "Tätowierer"],
+  CONSENT: ["Vorname", "Name", "Studio", "Tätowierer", "TattooDatum", "TattooUhrzeit", "Link"],
   REMINDER: ["Vorname", "Name", "Studio", "Datum", "Uhrzeit", "Ort", "Tätowierer"],
   AFTER_CONSULTATION: [
     "Vorname",

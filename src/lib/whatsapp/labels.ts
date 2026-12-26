@@ -5,6 +5,7 @@ export const PURPOSE_LABELS = {
   AFTER_CONSULTATION: "Nach dem Termin",
   RECONNECT: "Wieder anschreiben",
   BROADCAST: "Broadcast & Automation",
+  CONSENT: "Einverständniserklärung",
 } as const;
 
 export const TEMPLATE_STATUS_LABELS = {
