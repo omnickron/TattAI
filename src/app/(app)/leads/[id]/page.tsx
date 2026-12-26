@@ -109,7 +109,11 @@ export default async function LeadPage({ params, searchParams }: PageProps<"/lea
               {lead.contactId && (
                 <CustomerCard user={user} contactId={lead.contactId} currentLeadId={lead.id} />
               )}
-              <TattooAppointments user={user} consultations={lead.consultations} />
+              <TattooAppointments
+                user={user}
+                consultations={lead.consultations}
+                phoneE164={lead.phoneE164}
+              />
               <ConsultationsSection
                 user={user}
                 leadId={lead.id}

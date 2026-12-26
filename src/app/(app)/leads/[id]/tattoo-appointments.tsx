@@ -1,5 +1,6 @@
 import { TattooSessions, type TattooSession } from "@/components/tattoo-sessions";
 import { Badge, Card, CardTitle } from "@/components/ui";
+import { ConsentLinks } from "./consent-links";
 import type { CurrentUser } from "@/lib/auth/session";
 import { formatDate } from "@/lib/format";
 import { formatEuro } from "@/lib/outcomes/money";
@@ -15,7 +16,9 @@ type Project = {
   sessionPlan: "SINGLE" | "MULTIPLE" | null;
   furtherSessionsScheduled: boolean | null;
   tattooer: { calendarProvider?: "GOOGLE" | "TEAMUP"; user: { name: string } };
-  tattooBookings: TattooSession[];
+  tattooBookings: (TattooSession & {
+    consentRecords: { id: string; token: string; submittedAt: Date | null }[];
+  })[];
 };
 
 function planLabel(p: Project) {
@@ -33,9 +36,11 @@ function planLabel(p: Project) {
 export function TattooAppointments({
   user,
   consultations,
+  phoneE164,
 }: {
   user: CurrentUser;
   consultations: Project[];
+  phoneE164: string | null;
 }) {
   const projects = consultations.filter((c) => c.status === "HELD" && c.tattooBooked === true);
   if (!projects.length) return null;
@@ -79,6 +84,7 @@ export function TattooAppointments({
                 canEdit={canEdit}
                 calendarName={p.tattooer.calendarProvider === "TEAMUP" ? "TeamUp" : "Google"}
               />
+              <ConsentLinks sessions={p.tattooBookings} canEdit={canEdit} phoneE164={phoneE164} />
             </section>
           );
         })}

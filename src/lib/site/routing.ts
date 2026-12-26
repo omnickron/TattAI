@@ -33,6 +33,8 @@ const APP_PUBLIC_PREFIXES = [
   // Public tattooer profiles and their pictures (published ones only, checked in the routes)
   "/public-profile/",
   "/api/profile-images/",
+  // Online consent form for customers (secret link per tattoo appointment)
+  "/sign/",
 ];
 
 /** Instagram-style profile address "/@kim" → internal route "/public-profile/kim". */

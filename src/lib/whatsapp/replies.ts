@@ -105,7 +105,7 @@ export async function resendText(
   });
 }
 
-async function sendFreeText(
+export async function sendFreeText(
   deps: ReplyDeps,
   input: { leadId: string; text: string; author: { userId: string } | { bot: true } },
 ) {

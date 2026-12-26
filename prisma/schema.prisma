@@ -614,6 +614,7 @@ model TattooBooking {
   currency              String             @default("EUR")
   cancelled             Boolean            @default(false)
   note                  String?
+  consentRecords        ConsentRecord[]
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
 
@@ -709,6 +710,8 @@ enum TemplatePurpose {
   RECONNECT
   // Broadcasts and automations to customers (Nachrichten)
   BROADCAST
+  // Link to the online consent form, sent from the contact page
+  CONSENT
 }
 
 enum TemplateCategory {
@@ -1408,4 +1411,35 @@ model OrderFavorite {
   name      String   @unique
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
+}
+
+// Online consent form for tattooing (decision of 26.12.2026): the studio builds the form from
+// blocks (text, input, date, yes/no, signature); each tattoo appointment can get a link.
+model ConsentForm {
+  id        Int      @id @default(1)
+  title     String   @default("Einverständniserklärung")
+  // ConsentField[] (src/lib/consent/form.ts)
+  fields    Json     @default("[]")
+  // WhatsApp text with the link (free text inside the 24-hour window)
+  messageText String?
+  updatedAt DateTime @updatedAt
+}
+
+model ConsentRecord {
+  id              String        @id @default(cuid())
+  // Secret part of the customer's link
+  token           String        @unique
+  tattooBookingId String
+  tattooBooking   TattooBooking @relation(fields: [tattooBookingId], references: [id], onDelete: Cascade)
+  createdById     String?
+  createdAt       DateTime      @default(now())
+  // Filled when the customer submits: the form as it was, the answers, the signature (PNG data URL)
+  submittedAt     DateTime?
+  formTitle       String?
+  fields          Json?
+  answers         Json?
+  signature       String?
+  submittedIp     String?
+
+  @@index([tattooBookingId])
 }
