@@ -31,3 +31,39 @@ export const siteBodyFont = localFont({
   variable: "--font-body",
   fallback: ["system-ui", "-apple-system", "Segoe UI", "sans-serif"],
 });
+
+/** Public tattooer profiles: fonts to choose from (see ProfileFont, SIL OFL 1.1). */
+export const profileClassicFont = localFont({
+  src: "./fonts/profile/classic.woff2",
+  weight: "400 900",
+  display: "swap",
+  variable: "--font-profile-classic",
+  fallback: ["Georgia", "serif"],
+});
+
+export const profileScriptFont = localFont({
+  src: "./fonts/profile/script.woff2",
+  weight: "400 700",
+  display: "swap",
+  variable: "--font-profile-script",
+  fallback: ["cursive"],
+});
+
+export const profileMonoFont = localFont({
+  src: [
+    { path: "./fonts/profile/mono.woff2", weight: "400" },
+    { path: "./fonts/profile/mono-bold.woff2", weight: "700" },
+  ],
+  display: "swap",
+  variable: "--font-profile-mono",
+  fallback: ["ui-monospace", "monospace"],
+});
+
+/** All font variables a public profile may use (put on its wrapper element). */
+export const profileFontVariables = [
+  siteBodyFont.variable,
+  siteDisplayFont.variable,
+  profileClassicFont.variable,
+  profileScriptFont.variable,
+  profileMonoFont.variable,
+].join(" ");

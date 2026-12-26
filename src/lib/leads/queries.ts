@@ -102,9 +102,11 @@ export interface ContactRow {
  * inquiries matches the filters; the row then shows all their inquiries the user may see.
  */
 export async function listLeads(user: CurrentUser, filters: LeadFilters) {
-  const scope: Prisma.LeadWhereInput = filters.withLeads
-    ? leadScope(user)
-    : { AND: [leadScope(user), listedContactWhere] };
+  // Tattooers see only their own people anyway, incl. requests from their profile page
+  const scope: Prisma.LeadWhereInput =
+    filters.withLeads || user.role !== "ADMIN"
+      ? leadScope(user)
+      : { AND: [leadScope(user), listedContactWhere] };
   const where: Prisma.LeadWhereInput = {
     AND: [
       scope,

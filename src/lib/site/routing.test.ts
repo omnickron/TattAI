@@ -108,4 +108,16 @@ describe("app domain", () => {
     expect(route("localhost:3000", "/start", "", dev)).toEqual({ kind: "next" });
     expect(route("localhost:3000", "/impressum", "", dev)).toEqual({ kind: "next" });
   });
+
+  it("serves public tattooer profiles at /@name without login", () => {
+    expect(route("me.needl-booker.de", "/@Kim-Novak")).toEqual({
+      kind: "rewrite",
+      path: "/public-profile/kim-novak",
+    });
+    expect(route("me.needl-booker.de", "/public-profile/kim")).toEqual({ kind: "next" });
+    expect(route("me.needl-booker.de", "/api/profile-images/abc")).toEqual({ kind: "next" });
+    // The settings page stays behind the login
+    expect(route("me.needl-booker.de", "/profile")).toEqual({ kind: "auth" });
+    expect(route("me.needl-booker.de", "/@x")).toEqual({ kind: "auth" });
+  });
 });

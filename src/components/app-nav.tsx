@@ -7,6 +7,7 @@ import { cn } from "./ui";
 
 export type NavIcon =
   | "home"
+  | "profile"
   | "leads"
   | "calendar"
   | "consultations"
@@ -79,6 +80,13 @@ const ICONS: Record<NavIcon, ReactNode> = {
     <>
       <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
       <path d="M9 8h6M9 12h6" />
+    </>
+  ),
+  profile: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="9" cy="10" r="2.5" />
+      <path d="M5 17a4 4 0 0 1 8 0M15 9h3M15 13h3" />
     </>
   ),
   tattooers: (
