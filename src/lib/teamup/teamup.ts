@@ -260,6 +260,10 @@ export function parseFieldDefinitions(json: unknown): TeamupField[] {
 }
 
 /** Real TeamUp REST client. */
+/** Shared across requests: the app calendar asks for the same week for every tattooer. */
+const EVENT_CACHE_MS = 30_000;
+const eventCache = new Map<string, { at: number; events: Promise<TeamupEvent[]> }>();
+
 export class TeamupClient implements CalendarClient {
   readonly mock = false;
 
@@ -297,20 +301,27 @@ export class TeamupClient implements CalendarClient {
   }
 
   /** Short-lived cache: one calendar page asks for the same range once per tattooer. */
-  private eventCache = new Map<string, { at: number; events: Promise<TeamupEvent[]> }>();
 
-  async listEvents(from: Date, to: Date, cfg?: TeamupConfig): Promise<TeamupEvent[]> {
-    if (!cfg) {
-      const key = `${from.toISOString()}|${to.toISOString()}`;
-      const hit = this.eventCache.get(key);
-      if (hit && Date.now() - hit.at < 20_000) return hit.events;
-      const events = this.fetchEvents(from, to);
-      this.eventCache.set(key, { at: Date.now(), events });
-      events.catch(() => this.eventCache.delete(key));
-      if (this.eventCache.size > 50) this.eventCache.delete(this.eventCache.keys().next().value!);
-      return events;
-    }
-    return this.fetchEvents(from, to, cfg);
+  /**
+   * Events of the shared calendar. Display reads (cached: true) share one request per range for
+   * 30 seconds across all tattooers and page loads; booking checks always ask TeamUp afresh.
+   */
+  async listEvents(
+    from: Date,
+    to: Date,
+    cfg?: TeamupConfig,
+    opts: { cached?: boolean } = {},
+  ): Promise<TeamupEvent[]> {
+    if (!opts.cached) return this.fetchEvents(from, to, cfg);
+    const c = cfg ?? (await this.config());
+    const key = `${c.calendarKey}|${from.toISOString()}|${to.toISOString()}`;
+    const hit = eventCache.get(key);
+    if (hit && Date.now() - hit.at < EVENT_CACHE_MS) return hit.events;
+    const events = this.fetchEvents(from, to, c);
+    eventCache.set(key, { at: Date.now(), events });
+    events.catch(() => eventCache.delete(key));
+    if (eventCache.size > 100) eventCache.delete(eventCache.keys().next().value!);
+    return events;
   }
 
   private async fetchEvents(from: Date, to: Date, cfg?: TeamupConfig): Promise<TeamupEvent[]> {
@@ -323,11 +334,16 @@ export class TeamupClient implements CalendarClient {
   }
 
   /** All entries of the artist, all-day ones included (for the app calendar). */
-  async listBusyEntries(conn: CalendarConnection, from: Date, to: Date) {
+  async listBusyEntries(
+    conn: CalendarConnection,
+    from: Date,
+    to: Date,
+    opts: { cached?: boolean } = {},
+  ) {
     const cfg = await this.config();
     if (!cfg.artistFieldId || !conn.teamupArtist)
       throw new CalendarError("TeamUp: Artist ist nicht zugeordnet.");
-    const events = await this.listEvents(from, to, cfg);
+    const events = await this.listEvents(from, to, cfg, opts);
     return busyOfArtist(
       events,
       cfg.artistFieldId,

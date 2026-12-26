@@ -33,9 +33,14 @@ export class RoutingCalendarClient implements CalendarClient {
     return this.byProvider(conn).getBusy(conn, from, to);
   }
 
-  async listBusyEntries(conn: CalendarConnection, from: Date, to: Date) {
+  async listBusyEntries(
+    conn: CalendarConnection,
+    from: Date,
+    to: Date,
+    opts: { cached?: boolean } = {},
+  ) {
     const client = this.byProvider(conn);
-    if (client.listBusyEntries) return client.listBusyEntries(conn, from, to);
+    if (client.listBusyEntries) return client.listBusyEntries(conn, from, to, opts);
     return (await client.getBusy(conn, from, to)).map((b) => ({ ...b, title: null }));
   }
 

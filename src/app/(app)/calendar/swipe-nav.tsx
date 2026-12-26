@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 const THRESHOLD = 60; // px of horizontal travel that switches the period
 
@@ -21,11 +21,6 @@ export function SwipeNav({
   const router = useRouter();
   const start = useRef<{ x: number; y: number; horizontal: boolean | null } | null>(null);
   const [dx, setDx] = useState(0);
-
-  useEffect(() => {
-    router.prefetch(prevHref);
-    router.prefetch(nextHref);
-  }, [router, prevHref, nextHref]);
 
   return (
     <div

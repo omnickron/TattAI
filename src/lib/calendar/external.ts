@@ -47,7 +47,9 @@ export async function loadExternalEntries(
   const lists = await Promise.all(
     profiles.map(async (p) => {
       try {
-        const busy = await calendar.listBusyEntries(connectionOf(p), opts.from, opts.to);
+        const busy = await calendar.listBusyEntries(connectionOf(p), opts.from, opts.to, {
+          cached: true,
+        });
         const source = p.calendarProvider === "TEAMUP" ? ("TeamUp" as const) : ("Google" as const);
         return busy
           .filter(
