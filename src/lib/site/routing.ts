@@ -30,7 +30,16 @@ const APP_PUBLIC_PREFIXES = [
   "/api/content/upload",
   // Voice memo upload/playback: large bodies, the routes check the session themselves
   "/api/voice-memos",
+  // Public tattooer profiles and their pictures (published ones only, checked in the routes)
+  "/public-profile/",
+  "/api/profile-images/",
 ];
+
+/** Instagram-style profile address "/@kim" → internal route "/public-profile/kim". */
+export function profilePath(pathname: string): string | null {
+  const m = /^\/@([a-z0-9-]{3,30})\/?$/i.exec(pathname);
+  return m ? `/public-profile/${m[1].toLowerCase()}` : null;
+}
 
 export type RouteDecision =
   | { kind: "next" } // serve as is, no login needed
@@ -94,6 +103,8 @@ export function decideRoute(
       ? { kind: "redirect", url: `https://${site}/`, permanent: false }
       : { kind: "next" };
   }
+  const profile = profilePath(pathname);
+  if (profile) return { kind: "rewrite", path: profile };
   if (isSharedPublicPath(pathname)) return { kind: "next" };
   if (APP_PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) return { kind: "next" };
   return { kind: "auth" };

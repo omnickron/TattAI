@@ -97,6 +97,70 @@ model TattooerProfile {
   fairnessShares         FairnessShare[]
   favoriteOf             Contact[]
   assignedLeads          Lead[]                  @relation("AssignedLeads")
+  publicProfile          PublicProfile?
+}
+
+enum ProfileTheme {
+  LIGHT
+  DARK
+}
+
+enum ProfileFont {
+  MODERN // clean sans serif
+  CLASSIC // serif
+  BOLD // condensed display
+  MONO // typewriter
+  SCRIPT // handwritten headings
+}
+
+/// Public page of a tattooer, e.g. for the Instagram bio (decision of 26.12.2026).
+/// Reachable without login at /@<slug> once published.
+model PublicProfile {
+  id          String          @id @default(cuid())
+  tattooerId  String          @unique
+  tattooer    TattooerProfile @relation(fields: [tattooerId], references: [id], onDelete: Cascade)
+  // Address part: lower case letters, digits and "-" (unique)
+  slug        String          @unique
+  published   Boolean         @default(false)
+  displayName String
+  // One line under the name, e.g. "Fineline & Blackwork in Berlin"
+  headline    String?
+  bio         String?
+  styles      String[]
+  accentColor String          @default("#111111")
+  theme       ProfileTheme    @default(LIGHT)
+  font        ProfileFont     @default(MODERN)
+  instagram   String?
+  // Optional studio block (the profile is personal; the tattooer may add the studio)
+  studioName    String?
+  studioAddress String?
+  studioWebsite String?
+  // "Termin anfragen" on the profile
+  requestsEnabled Boolean @default(true)
+  avatarImageId   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  images PublicProfileImage[]
+}
+
+/// Picture of a public profile (avatar or work). Files under MEDIA_STORAGE_DIR/profiles/;
+/// served publicly only while the profile is published.
+model PublicProfileImage {
+  id          String        @id @default(cuid())
+  profileId   String
+  profile     PublicProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  storagePath String
+  mimeType    String
+  sizeBytes   Int
+  caption     String?
+  // false: avatar only, not part of the gallery
+  inGallery   Boolean       @default(true)
+  position    Int           @default(0)
+  createdAt   DateTime      @default(now())
+
+  @@index([profileId, position])
 }
 
 // Recurring weekly availability, in local time (Europe/Berlin).
