@@ -47,6 +47,8 @@ export interface CalendarClient {
     conn: CalendarConnection,
     from: Date,
     to: Date,
+    /** cached: display only, may be up to 30 s old (never for booking checks) */
+    opts?: { cached?: boolean },
   ): Promise<Array<Interval & { title: string | null }>>;
   /** Returns the id of the app-created "Studio-Termine" calendar, creating it if needed. */
   ensureConsultationCalendar(conn: CalendarConnection): Promise<string>;

@@ -210,77 +210,124 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   // Names on entries whenever several people are visible
   const showNames = !filter;
 
-  const consultations = await prisma.consultation.findMany({
-    where: {
-      // Cancelled ones stay visible (struck through); moved ones are shown at the new time
-      NOT: { status: "CANCELLED", rescheduled: true },
-      walkIn: false,
-      lead: { isTest: false },
-      startsAt: {
-        gte: startOfLocalDay(first, APP_TIMEZONE),
-        lt: startOfLocalDay(addDays(first, dayCount), APP_TIMEZONE),
-      },
-      ...(scopeTattooer ? { tattooerId: scopeTattooer } : {}),
-    },
-    include: {
-      lead: { select: { id: true, name: true, phoneE164: true, tattooSummary: true } },
-      tattooer: { select: { id: true, createdAt: true, user: { select: { name: true } } } },
-      attachments: {
-        where: { status: { in: ["STORED", "PENDING"] } },
-        orderBy: { createdAt: "asc" },
-        select: { id: true, status: true, mimeType: true, caption: true },
-      },
-    },
-    orderBy: { startsAt: "asc" },
-  });
-
-  // Tattoo sessions: with time in the grid, without time as all-day entries
+  // All reads start at once (each awaited where it is used): one round of waiting instead of
+  // one per query, which made switching weeks slow. Prisma queries are lazy until then() is
+  // called, so start() kicks them off right away.
+  const start = <T,>(query: PromiseLike<T>): Promise<T> => Promise.resolve(query);
   const rangeStart = startOfLocalDay(first, APP_TIMEZONE);
   const rangeEnd = startOfLocalDay(addDays(first, dayCount), APP_TIMEZONE);
-  const sessions = await prisma.tattooBooking.findMany({
-    where: {
-      cancelled: false,
-      consultation: {
-        status: "HELD",
-        tattooBooked: true,
+  const consultationsP = start(
+    prisma.consultation.findMany({
+      where: {
+        // Cancelled ones stay visible (struck through); moved ones are shown at the new time
+        NOT: { status: "CANCELLED", rescheduled: true },
+        walkIn: false,
+        lead: { isTest: false },
+        startsAt: {
+          gte: startOfLocalDay(first, APP_TIMEZONE),
+          lt: startOfLocalDay(addDays(first, dayCount), APP_TIMEZONE),
+        },
         ...(scopeTattooer ? { tattooerId: scopeTattooer } : {}),
       },
-      OR: [
-        { startsAt: { gte: rangeStart, lt: rangeEnd } },
-        { startsAt: null, date: { gte: rangeStart, lt: rangeEnd } },
-      ],
-    },
-    include: {
-      consultation: {
-        select: {
-          lead: { select: { id: true, name: true, phoneE164: true, tattooSummary: true } },
-          tattooer: { select: { id: true, user: { select: { name: true } } } },
-          tattooBookings: {
-            where: { cancelled: false },
-            select: {
-              amountCents: true,
-              depositCents: true,
-              finalAmountCents: true,
-              attendance: true,
-              cancelled: true,
+      include: {
+        lead: { select: { id: true, name: true, phoneE164: true, tattooSummary: true } },
+        tattooer: { select: { id: true, createdAt: true, user: { select: { name: true } } } },
+        attachments: {
+          where: { status: { in: ["STORED", "PENDING"] } },
+          orderBy: { createdAt: "asc" },
+          select: { id: true, status: true, mimeType: true, caption: true },
+        },
+      },
+      orderBy: { startsAt: "asc" },
+    }),
+  );
+  const sessionsP = start(
+    prisma.tattooBooking.findMany({
+      where: {
+        cancelled: false,
+        consultation: {
+          status: "HELD",
+          tattooBooked: true,
+          ...(scopeTattooer ? { tattooerId: scopeTattooer } : {}),
+        },
+        OR: [
+          { startsAt: { gte: rangeStart, lt: rangeEnd } },
+          { startsAt: null, date: { gte: rangeStart, lt: rangeEnd } },
+        ],
+      },
+      include: {
+        consultation: {
+          select: {
+            lead: { select: { id: true, name: true, phoneE164: true, tattooSummary: true } },
+            tattooer: { select: { id: true, user: { select: { name: true } } } },
+            tattooBookings: {
+              where: { cancelled: false },
+              select: {
+                amountCents: true,
+                depositCents: true,
+                finalAmountCents: true,
+                attendance: true,
+                cancelled: true,
+              },
             },
-          },
-          attachments: {
-            where: { status: { in: ["STORED", "PENDING"] } },
-            orderBy: { createdAt: "asc" },
-            select: { id: true, status: true, mimeType: true, caption: true },
+            attachments: {
+              where: { status: { in: ["STORED", "PENDING"] } },
+              orderBy: { createdAt: "asc" },
+              select: { id: true, status: true, mimeType: true, caption: true },
+            },
           },
         },
       },
-    },
-    orderBy: [{ startsAt: "asc" }, { date: "asc" }],
-  });
+      orderBy: [{ startsAt: "asc" }, { date: "asc" }],
+    }),
+  );
+  const colorProfilesP = start(
+    prisma.tattooerProfile.findMany({
+      select: { id: true, calendarColor: true },
+      orderBy: { createdAt: "asc" },
+    }),
+  );
+  const blocksP = start(
+    prisma.availabilityException.findMany({
+      where: {
+        kind: "UNAVAILABLE",
+        startsAt: { lt: rangeEnd },
+        endsAt: { gt: rangeStart },
+        ...(scopeTattooer ? { tattooerId: scopeTattooer } : {}),
+      },
+      include: { tattooer: { select: { id: true, user: { select: { name: true } } } } },
+    }),
+  );
+  const presenceProfilesP = start(
+    prisma.tattooerProfile.findMany({
+      where: { user: { active: true }, ...(scopeTattooer ? { id: scopeTattooer } : {}) },
+      select: {
+        id: true,
+        user: { select: { name: true } },
+        availabilityRules: true,
+        availabilityExceptions: {
+          where: { startsAt: { lt: rangeEnd }, endsAt: { gt: rangeStart } },
+        },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+  );
+  const dialogTattooersP = start(
+    prisma.tattooerProfile.findMany({
+      where: isAdmin ? { user: { active: true } } : { id: user.tattooerProfile?.id ?? "__none__" },
+      select: { id: true, consultationMinutes: true, user: { select: { name: true } } },
+      orderBy: { createdAt: "asc" },
+    }),
+  );
+  const optionsP = loadConsultationOptions(prisma);
+
+  const consultations = await consultationsP;
+
+  // Tattoo sessions: with time in the grid, without time as all-day entries
+  const sessions = await sessionsP;
 
   // Calendar colors per tattooer (set by the admin, otherwise by order of creation)
-  const colorProfiles = await prisma.tattooerProfile.findMany({
-    select: { id: true, calendarColor: true },
-    orderBy: { createdAt: "asc" },
-  });
+  const colorProfiles = await colorProfilesP;
   const colors = new Map(colorProfiles.map((p, i) => [p.id, tattooerColor(p.calendarColor, i)]));
   const colorFor = (tattooerId: string) => colors.get(tattooerId) ?? tattooerColor(null, 0);
   const colorStyle = (i: Item) =>
@@ -401,15 +448,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
     }
   }
   // Blockers and absences (unavailability), clipped to the visible days
-  const blocks = await prisma.availabilityException.findMany({
-    where: {
-      kind: "UNAVAILABLE",
-      startsAt: { lt: rangeEnd },
-      endsAt: { gt: rangeStart },
-      ...(scopeTattooer ? { tattooerId: scopeTattooer } : {}),
-    },
-    include: { tattooer: { select: { id: true, user: { select: { name: true } } } } },
-  });
+  const blocks = await blocksP;
   for (const b of blocks) {
     for (const d of days) {
       const dayStart = startOfLocalDay(d, APP_TIMEZONE);
@@ -498,16 +537,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
 
   // Who is in the studio when: the tattooers' availability (rules + extra − absences),
   // shown as thin colored stripes at the left edge of each day (decision of 26.12.2026)
-  const presenceProfiles = await prisma.tattooerProfile.findMany({
-    where: { user: { active: true }, ...(scopeTattooer ? { id: scopeTattooer } : {}) },
-    select: {
-      id: true,
-      user: { select: { name: true } },
-      availabilityRules: true,
-      availabilityExceptions: { where: { startsAt: { lt: rangeEnd }, endsAt: { gt: rangeStart } } },
-    },
-    orderBy: { createdAt: "asc" },
-  });
+  const presenceProfiles = await presenceProfilesP;
   const presence = presenceProfiles
     .map((t) => ({
       id: t.id,
@@ -535,13 +565,11 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   const gutter = presence.length * STRIPE_PX;
 
   // People the "new appointment" dialog offers (admin: all active, tattooer: self)
-  const dialogTattooers = (
-    await prisma.tattooerProfile.findMany({
-      where: isAdmin ? { user: { active: true } } : { id: user.tattooerProfile?.id ?? "__none__" },
-      select: { id: true, consultationMinutes: true, user: { select: { name: true } } },
-      orderBy: { createdAt: "asc" },
-    })
-  ).map((t) => ({ id: t.id, name: t.user.name, consultationMinutes: t.consultationMinutes }));
+  const dialogTattooers = (await dialogTattooersP).map((t) => ({
+    id: t.id,
+    name: t.user.name,
+    consultationMinutes: t.consultationMinutes,
+  }));
   const canCreate = dialogTattooers.length > 0;
   const canDeleteBlock = (i: Pick<Item, "tattooerId" | "external">) =>
     !i.external && (isAdmin || i.tattooerId === user.tattooerProfile?.id);
@@ -573,7 +601,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
       isAdmin={isAdmin}
       tattooers={dialogTattooers}
       defaultTattooerId={isAdmin ? filter : (user.tattooerProfile?.id ?? null)}
-      modes={(await loadConsultationOptions(prisma)).modes}
+      modes={(await optionsP).modes}
     >
       <PageHeader
         title="Kalender"
@@ -599,6 +627,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
           <ButtonLink
             href={href({ date: addDays(date, -step) })}
             variant="secondary"
+            prefetch
             aria-label="Zurück"
           >
             ←
@@ -609,6 +638,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
           <ButtonLink
             href={href({ date: addDays(date, step) })}
             variant="secondary"
+            prefetch
             aria-label="Weiter"
           >
             →
