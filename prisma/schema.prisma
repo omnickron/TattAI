@@ -206,6 +206,7 @@ model AvailabilityException {
 enum LeadSource {
   META_LEAD_AD
   MANUAL
+  PROFILE // "Termin anfragen" on a public tattooer profile
 }
 
 enum LeadStatus {

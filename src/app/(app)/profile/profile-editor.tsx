@@ -91,6 +91,12 @@ export function ProfileEditor({
     gallery,
   };
 
+  const requestPreview = form.requestsEnabled ? (
+    <span className="block w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-center font-medium text-[var(--on-accent)]">
+      Termin anfragen
+    </span>
+  ) : undefined;
+
   const save = () =>
     startSaving(async () => {
       setState(await saveProfileAction(form));
@@ -112,6 +118,21 @@ export function ProfileEditor({
               <span className="font-medium">Profil öffentlich</span>
               <span className="block text-ink-soft">
                 Jeder mit dem Link sieht die Seite. Aus: nur du und der Admin (Vorschau).
+              </span>
+            </span>
+          </label>
+          <label className="mt-3 flex items-center gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={form.requestsEnabled}
+              onChange={(e) => set("requestsEnabled", e.target.checked)}
+              className="size-4"
+            />
+            <span>
+              <span className="font-medium">„Termin anfragen“ anzeigen</span>
+              <span className="block text-ink-soft">
+                Anfragen landen in der Kampagne „Profil“ bei dir; der Kunde bekommt die
+                Erstnachricht per WhatsApp.
               </span>
             </span>
           </label>
@@ -404,7 +425,7 @@ export function ProfileEditor({
         <details className="rounded-xl border border-line bg-surface lg:hidden">
           <summary className="cursor-pointer p-4 text-sm font-medium">Vorschau anzeigen</summary>
           <div className="overflow-hidden rounded-b-xl border-t border-line">
-            <PublicProfileView data={preview} />
+            <PublicProfileView data={preview} action={requestPreview} />
           </div>
         </details>
 
@@ -430,7 +451,7 @@ export function ProfileEditor({
         <div className="sticky top-6">
           <p className="mb-2 text-sm font-medium text-ink-soft">Vorschau</p>
           <div className="h-[720px] overflow-y-auto rounded-[2rem] border-8 border-ink/90 shadow-lg">
-            <PublicProfileView data={preview} />
+            <PublicProfileView data={preview} action={requestPreview} />
           </div>
         </div>
       </div>
