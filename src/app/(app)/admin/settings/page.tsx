@@ -1,6 +1,15 @@
 import type { Metadata } from "next";
 import { ActionForm } from "@/components/action-form";
-import { Badge, Button, Card, CardTitle, Field, Input, PageHeader } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  CardTitle,
+  Field,
+  Input,
+  PageHeader,
+} from "@/components/ui";
 import { requireAdmin } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
@@ -130,6 +139,17 @@ export default async function SettingsPage() {
               Noch kein Wortlaut hinterlegt – bis dahin wird keine Einwilligung gespeichert.
             </p>
           )}
+        </Card>
+
+        <Card>
+          <CardTitle>Einverständniserklärung</CardTitle>
+          <p className="mb-3 text-sm text-ink-soft">
+            Das Formular, das Kunden vor dem Tattoo-Termin online ausfüllen und unterschreiben:
+            Texte, Eingabefelder, Ja/Nein-Fragen und Unterschrift.
+          </p>
+          <ButtonLink href="/admin/consent" variant="secondary">
+            Formular bearbeiten
+          </ButtonLink>
         </Card>
 
         <Card>

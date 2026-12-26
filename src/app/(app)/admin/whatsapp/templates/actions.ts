@@ -29,6 +29,7 @@ const createSchema = z.object({
     "AFTER_CONSULTATION",
     "RECONNECT",
     "BROADCAST",
+    "CONSENT",
   ]),
   name: z.string().trim().toLowerCase(),
   category: z.enum(["UTILITY", "MARKETING"]),
