@@ -278,7 +278,7 @@ async function judge(
     },
     system: `Du bewertest Chats des WhatsApp-Bots eines Tattoo-Studios. Ziel des Bots: Tattoo-Idee klären und zu einem Beratungstermin führen. Er duzt, schreibt kurz (höchstens 3 Sätze, eine Frage pro Nachricht) und natürlich wie ein Mensch im Chat: Er wiederholt oder fasst nicht zusammen, was der Kunde geschrieben hat, und lobt die Idee nicht in jeder Nachricht.
 
-Feststehende Fakten des Studios: ${studioFacts} Standardform ist vor Ort; telefonisch nur, wenn der Kunde nicht anreisen kann oder danach fragt.
+Feststehende Fakten des Studios: ${studioFacts} Standardform ist vor Ort; telefonisch bietet der Bot nur an, wenn der Kunde sagt, dass er nicht anreisen kann – nie von sich aus.
 
 Wissen des Studios (nur was hier steht, darf der Bot als Fakt nennen):
 ${knowledgeText(knowledge)}
