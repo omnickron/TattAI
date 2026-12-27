@@ -271,8 +271,10 @@ anderen sehen die Werte nur. Die `BILLING_*`-Umgebungsvariablen gelten als Ausga
    GitHub und holt den Code nach `/opt/needl`.
 4. **Konfiguration:** `bash deploy/make-env.sh` fragt Adresse, Admin und Google-Zugang ab und legt
    die `.env` mit neuen Zufallswerten an (u. a. `AUTH_URL`, ohne die Google den Login ablehnt).
-5. **Starten / Aktualisieren:** `bash deploy/update.sh` (Code holen, bauen, Migrationen, Neustart;
-   Caddy holt das HTTPS-Zertifikat automatisch).
+5. **Starten / Aktualisieren:** `bash deploy/update.sh` (Code holen, bauen, Migrationen, Neustart
+   aller Instanzen; das gemeinsame Caddy holt die HTTPS-Zertifikate automatisch). Weitere
+   Instanzen auf demselben Server: `bash deploy/new-instance.sh <name>`, siehe
+   [docs/weitere-instanz.md](docs/weitere-instanz.md).
 6. **Website:** Mit `SITE_DOMAIN="needl-booker.de"` in der `.env` zeigt derselbe Server unter
    dieser Domain die öffentliche Website (Startseite, Impressum, Datenschutz, Nutzungsbedingungen,
    Datenlöschung); `www.` leitet dorthin um. Die Auswahl passiert per Host in `src/proxy.ts`
