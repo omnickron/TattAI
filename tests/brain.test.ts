@@ -845,3 +845,87 @@ describe("cost brake", () => {
     expect(lead.botHandoverNote).toMatch(/Tageslimit/);
   });
 });
+
+describe("after the booking: only cancelling or moving (decision of 27.12.2026)", () => {
+  async function bookFirst() {
+    const brain = new ScriptedBrain([
+      () => reply([tool("freie_termine", { von: "2026-11-09", bis: "2026-11-09" })]),
+      (p) =>
+        reply([
+          tool("termin_buchen", { start: firstSlotId(p), form: "vor_ort" }),
+          answer("Dein Termin ist gebucht. Bis dann!", { modus: "abschluss" }),
+        ]),
+    ]);
+    await runBotTurn({ ...base, brain }, leadId);
+    await prisma.message.create({
+      data: { leadId, direction: "INBOUND", body: "Ich liege flach, muss den Termin schieben." },
+    });
+  }
+  const later = new Date(NOW.getTime() + 3 * 3600_000);
+
+  it("cancels, offers new times and books one of them", async () => {
+    await bookFirst();
+    let system = "";
+    const brain = new ScriptedBrain([
+      (p) => {
+        system = JSON.stringify(p.system);
+        return reply([
+          tool("termin_absagen", {}),
+          tool("freie_termine", { von: "2026-11-16", bis: "2026-11-16" }),
+        ]);
+      },
+      () =>
+        reply([
+          answer("Gute Besserung! Ich habe den Termin abgesagt. Was passt dir besser?", {
+            modus: "abschluss",
+          }),
+        ]),
+    ]);
+    const r = await runBotTurn({ ...base, brain, now: () => later }, leadId);
+    expect(r.outcome).toBe("sent");
+    expect(system).toContain("NUR noch für eines zuständig");
+    expect(brain.calls[0].tools!.map((t) => (t as { name: string }).name)).not.toContain(
+      "tattoo_idee_speichern",
+    );
+    const cancelled = await prisma.consultation.findFirstOrThrow({ where: { leadId } });
+    expect(cancelled.status).toBe("CANCELLED");
+    const lead = await prisma.lead.findUniqueOrThrow({ where: { id: leadId } });
+    expect(lead.botRebookUntil!.getTime()).toBeGreaterThan(later.getTime());
+
+    // The customer picks a time a bit later: the bot may still book
+    await prisma.message.create({
+      data: { leadId, direction: "INBOUND", body: "Die erste bitte" },
+    });
+    const book = new ScriptedBrain([
+      () => reply([tool("freie_termine", { von: "2026-11-16", bis: "2026-11-16" })]),
+      (p) =>
+        reply([
+          tool("termin_buchen", { start: firstSlotId(p), form: "vor_ort" }),
+          answer("Dein neuer Termin ist gebucht. Bis dann!", { modus: "abschluss" }),
+        ]),
+    ]);
+    const evenLater = new Date(later.getTime() + 3600_000);
+    expect((await runBotTurn({ ...base, brain: book, now: () => evenLater }, leadId)).outcome).toBe(
+      "sent",
+    );
+    expect(await prisma.consultation.count({ where: { leadId, status: "SCHEDULED" } })).toBe(1);
+  });
+
+  it("stays silent on other messages and is out once a person took over", async () => {
+    await bookFirst();
+    const quiet = new ScriptedBrain([() => reply([answer("", { modus: "rueckzug" })])]);
+    expect((await runBotTurn({ ...base, brain: quiet, now: () => later }, leadId)).outcome).toBe(
+      "silent",
+    );
+    const before = wa.texts.length;
+    await prisma.lead.update({
+      where: { id: leadId },
+      data: { botDisabledReason: "HUMAN_TAKEOVER" },
+    });
+    expect(
+      (await runBotTurn({ ...base, brain: new ScriptedBrain([]), now: () => later }, leadId))
+        .outcome,
+    ).toBe("skipped");
+    expect(wa.texts).toHaveLength(before);
+  });
+});
