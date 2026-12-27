@@ -107,7 +107,8 @@ const TOOLS: BetaTool[] = [
         form: {
           type: "string",
           enum: ["vor_ort", "telefon"],
-          description: "vor_ort (Standard) oder telefon, wenn der Kunde nicht kommen kann",
+          description:
+            "vor_ort (immer) – telefon nur, wenn der Kunde gesagt hat, dass er nicht ins Studio kommen kann",
         },
       },
       required: ["start", "form"],
