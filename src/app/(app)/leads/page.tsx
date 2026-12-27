@@ -228,7 +228,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                     {c.inquiries.map((i) => (
                       <li key={i.id}>
                         <Link
-                          href={`/leads/${i.id}`}
+                          href={`/leads/${i.id}${i.manualUnreadAt ? "?tab=kontakt#chat" : ""}`}
                           className="-mx-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-1 text-sm hover:bg-muted/60"
                         >
                           <span className="min-w-0 truncate">
