@@ -9,7 +9,12 @@ import { statusAfterOptOut } from "../leads/opt-out";
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { handOverChat } from "../bot/handover";
-import { botNotAllowedReason, enqueueBotEvent, isBotGloballyEnabled } from "../bot/state";
+import {
+  appointmentChangeAllowed,
+  botNotAllowedReason,
+  enqueueBotEvent,
+  isBotGloballyEnabled,
+} from "../bot/state";
 
 import { classifyError } from "./client";
 import { cancelQueued, isOptOut, pauseSending, waitingForIntroMessages } from "./messaging";
@@ -228,8 +233,12 @@ async function handleInbound(prisma: PrismaClient, m: WaMessage, now: Date, push
   } else if (eligible && !notAllowed && !globally) {
     await handOverChat({ prisma, push }, lead.id, GLOBAL_BOT_OFF_REASON, now);
   }
-  // Forward to the chatbot only while it is active in this chat.
-  else if (eligible && !notAllowed && globally) {
+  // Forward to the chatbot only while it is active in this chat – or, after a booking, so it
+  // can handle a request to cancel or move the appointment (decision of 27.12.2026)
+  else if (
+    (eligible && !notAllowed && globally) ||
+    (!optOut && (await appointmentChangeAllowed(prisma, lead.id, now)))
+  ) {
     await enqueueBotEvent(prisma, "message.received", lead.id, {
       leadId: lead.id,
       message: {

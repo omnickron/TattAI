@@ -18,7 +18,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { DEFAULT_TIME_ZONE, startOfLocalDay, addDays, isLocalDate } from "../time";
 import { checkReply, forbiddenWordList } from "./filters";
 import { toKnowledge } from "./knowledge";
-import { buildSystemPrompt, MAX_MEMORY_LENGTH } from "./prompt";
+import { buildAfterBookingPrompt, buildSystemPrompt, MAX_MEMORY_LENGTH } from "./prompt";
 import {
   botBook,
   botCancel,
@@ -28,7 +28,13 @@ import {
   toBotApiError,
   type BotDeps,
 } from "./service";
-import { botActiveFor, isBotAllowed, isBotGloballyEnabled } from "./state";
+import {
+  appointmentChangeAllowed,
+  botActiveFor,
+  isBotAllowed,
+  isBotGloballyEnabled,
+  REBOOK_WINDOW_MS,
+} from "./state";
 import { sendBotReply } from "../whatsapp/replies";
 import type { PushSender } from "../push";
 import { loadConsultationOptions } from "../consultation-options";
@@ -271,11 +277,23 @@ const NUDGE_TOOLS = TOOLS.filter(
   (t) => !["freie_termine", "termin_buchen", "termin_verschieben"].includes(t.name),
 );
 
+/** After the first booking: only cancel, move or book anew (decision of 27.12.2026). */
+const AFTER_BOOKING_TOOLS = TOOLS.filter((t) => t.name !== "tattoo_idee_speichern");
+
+const AFTER_BOOKING_INSTRUCTION =
+  "Prüfe die neuen Nachrichten des Kunden am Ende des Verlaufs: Will er den Beratungstermin absagen oder verschieben (oder einen neuen Termin nach deiner Absage), kümmere dich darum. Sonst schreib nichts (leere nachricht).";
+
 /** Instruction when the customer went quiet and the bot asks once more (see nudge.ts). */
 export const NUDGE_INSTRUCTION =
   "Der Kunde hat seit über 8 Stunden nicht geantwortet. Frag einmal kurz und locker nach – passend zum Gespräch, ohne Druck und ohne Vorwurf (kein „Hallo nochmal“, kein „Du hast nicht geantwortet“). Nenne dabei KEINE Termine oder Uhrzeiten – frag nur kurz nach, z. B. ob noch Fragen offen sind oder ob du Zeiten schicken sollst. Hat der Kunde klar abgesagt oder später gesagt, schreib nichts (leere nachricht).";
 
-function buildContext(chat: Chat, now: Date, tz: string, nudge = false): string {
+function buildContext(
+  chat: Chat,
+  now: Date,
+  tz: string,
+  nudge = false,
+  afterBooking = false,
+): string {
   const c = chat.consultations[0];
   const lines = [...chat.messages].reverse().map((m) => {
     const who =
@@ -317,7 +335,9 @@ function buildContext(chat: Chat, now: Date, tz: string, nudge = false): string 
     "",
     nudge
       ? NUDGE_INSTRUCTION
-      : "Antworte jetzt auf die neuen Nachrichten des Kunden am Ende des Verlaufs.",
+      : afterBooking
+        ? AFTER_BOOKING_INSTRUCTION
+        : "Antworte jetzt auf die neuen Nachrichten des Kunden am Ende des Verlaufs.",
   ].join("\n");
 }
 
@@ -351,12 +371,13 @@ export async function runBotTurn(
   const cfg = deps.config ?? brainConfigFromEnv();
 
   const chat = await loadChat(deps, leadId, now);
-  if (
-    !chat ||
-    !botActiveFor(chat, await isBotGloballyEnabled(prisma)) ||
-    !(await isBotAllowed(prisma, leadId))
-  )
-    return { outcome: "skipped" };
+  if (!chat) return { outcome: "skipped" };
+  const normal =
+    botActiveFor(chat, await isBotGloballyEnabled(prisma)) && (await isBotAllowed(prisma, leadId));
+  // After a booking the bot only handles cancelling or moving it (never for the nudge)
+  const afterBooking =
+    !normal && !opts.nudge && (await appointmentChangeAllowed(prisma, leadId, now));
+  if (!normal && !afterBooking) return { outcome: "skipped" };
 
   const knowledge = toKnowledge(
     (await prisma.botKnowledge.findUnique({ where: { id: 1 } })) as Record<string, unknown> | null,
@@ -390,12 +411,14 @@ export async function runBotTurn(
   let handoverReason = null as string | null;
 
   const messages: BetaMessageParam[] = [
-    { role: "user", content: buildContext(chat, now, tz, opts.nudge) },
+    { role: "user", content: buildContext(chat, now, tz, opts.nudge, afterBooking) },
   ];
   const system = [
     {
       type: "text" as const,
-      text: buildSystemPrompt(knowledge, consultation, chat.campaign),
+      text: afterBooking
+        ? buildAfterBookingPrompt(knowledge, consultation, chat.campaign)
+        : buildSystemPrompt(knowledge, consultation, chat.campaign),
       cache_control: { type: "ephemeral" as const },
     },
   ];
@@ -491,6 +514,13 @@ export async function runBotTurn(
           await botCancel(deps, consultationId);
           consultationId = null;
           hasUpcoming = false;
+          // The bot may arrange a new appointment for a few days (also when the customer
+          // gets back to it later)
+          if (afterBooking)
+            await prisma.lead.update({
+              where: { id: leadId },
+              data: { botRebookUntil: new Date(now.getTime() + REBOOK_WINDOW_MS) },
+            });
           return { content: "Termin abgesagt." };
         }
         case "tattoo_idee_speichern": {
@@ -533,7 +563,7 @@ export async function runBotTurn(
       model: cfg.model,
       max_tokens: cfg.maxTokens,
       system,
-      tools: opts.nudge ? NUDGE_TOOLS : TOOLS,
+      tools: opts.nudge ? NUDGE_TOOLS : afterBooking ? AFTER_BOOKING_TOOLS : TOOLS,
       tool_choice: { type: "auto" },
       thinking: { type: "adaptive" },
       output_config: { effort: cfg.effort },

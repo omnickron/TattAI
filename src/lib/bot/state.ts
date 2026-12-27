@@ -19,7 +19,7 @@ export const BOT_REASON_LABELS: Record<BotDisabledReason, string> = {
   MANUAL: "Auf „manuell betreut“ gestellt",
   BOT_HANDOVER: "Bot hat an einen Menschen übergeben",
   CUSTOMER_MESSAGE: "Broadcast oder Automation an Kunden – Antworten betreut das Team",
-  BOOKED: "Termin gebucht – ab jetzt betreut das Team den Chat",
+  BOOKED: "Termin gebucht – der Bot kümmert sich nur noch um Absagen und Verschiebungen",
   NO_CAMPAIGN: "Ohne Kampagne – der Bot ist nur für Kampagnen-Anfragen da",
   KNOWN_CUSTOMER: "Bestandskunde hat erneut angefragt – bitte selbst klären",
   CAMPAIGN_BOT_OFF: "Bot ist für diese Kampagne ausgeschaltet",
@@ -56,6 +56,41 @@ export async function botNotAllowedReason(
   if (lead._count.consultations > 0) return "BOOKED";
   if (!lead.campaign.botEnabled) return "CAMPAIGN_BOT_OFF";
   return null;
+}
+
+/** After the bot cancelled an appointment it may arrange a new one for this long. */
+export const REBOOK_WINDOW_MS = 3 * 24 * 3600_000;
+
+/**
+ * After the first booking the bot only handles requests to cancel or move the appointment
+ * (decision of 27.12.2026): while the chat is off only because of the booking (no person took
+ * it over), the campaign bot and the master switch are on, and there is an upcoming
+ * consultation – or the bot itself cancelled one recently and may book a new one.
+ */
+export async function appointmentChangeAllowed(
+  db: Pick<PrismaClient, "lead" | "messagingSettings">,
+  leadId: string,
+  now = new Date(),
+): Promise<boolean> {
+  const lead = await db.lead.findUnique({
+    where: { id: leadId },
+    select: {
+      botDisabledReason: true,
+      whatsappOptOut: true,
+      botRebookUntil: true,
+      campaign: { select: { kind: true, botEnabled: true } },
+      consultations: {
+        where: { status: "SCHEDULED", walkIn: false, startsAt: { gt: now } },
+        select: { id: true },
+        take: 1,
+      },
+    },
+  });
+  if (!lead || lead.botDisabledReason !== "BOOKED" || lead.whatsappOptOut) return false;
+  if (lead.campaign.kind !== "META" || !lead.campaign.botEnabled) return false;
+  if (!lead.consultations.length && !(lead.botRebookUntil && lead.botRebookUntil > now))
+    return false;
+  return isBotGloballyEnabled(db);
 }
 
 /**

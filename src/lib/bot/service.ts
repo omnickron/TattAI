@@ -21,7 +21,13 @@ import {
 } from "../scheduling/booking";
 import type { WhatsAppClient } from "../whatsapp/client";
 import { replyWindow, ReplyError, sendBotReply } from "../whatsapp/replies";
-import { botActiveFor, finishingBooking, isBotAllowed, isBotGloballyEnabled } from "./state";
+import {
+  appointmentChangeAllowed,
+  botActiveFor,
+  finishingBooking,
+  isBotAllowed,
+  isBotGloballyEnabled,
+} from "./state";
 
 export interface BotDeps {
   prisma: PrismaClient;
@@ -83,7 +89,8 @@ async function requireActiveChat(prisma: PrismaClient, leadId: string, now = new
   if (
     !finishingBooking(lead, now) &&
     (!botActiveFor(lead, await isBotGloballyEnabled(prisma)) ||
-      !(await isBotAllowed(prisma, leadId)))
+      !(await isBotAllowed(prisma, leadId))) &&
+    !(await appointmentChangeAllowed(prisma, leadId, now))
   ) {
     throw new BotApiError(
       409,
