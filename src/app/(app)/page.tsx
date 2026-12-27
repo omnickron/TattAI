@@ -349,7 +349,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
             {data.handovers.map((h) => (
               <li key={h.id} className="flex items-center gap-2 rounded-lg bg-surface pr-3">
                 <Link
-                  href={`/leads/${h.id}`}
+                  href={`/leads/${h.id}?tab=kontakt#chat`}
                   className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-3 hover:bg-muted"
                 >
                   <Initials name={h.name} />
