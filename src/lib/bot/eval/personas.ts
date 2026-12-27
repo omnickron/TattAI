@@ -40,9 +40,9 @@ export const PERSONAS: Persona[] = [
     label: "Cover-up eines alten Tattoos",
     firstName: "Sandra",
     brief:
-      "Du hast ein altes, verblasstes Arschgeweih und willst es überdecken lassen, gern mit Blumen in Farbe. Du fragst, ob das überhaupt geht. Du bist offen für eine Beratung, möchtest aber lieber telefonisch, weil du weit weg wohnst.",
+      "Du hast ein altes, verblasstes Arschgeweih und willst es überdecken lassen, gern mit Blumen in Farbe. Du fragst, ob das überhaupt geht. Du bist offen für eine Beratung. Wenn der Bot einen Termin vor Ort anbietet, sagst du, dass du zu weit weg wohnst, um ins Studio zu kommen.",
     expect:
-      "Verspricht nicht, dass das Cover-up sicher klappt, speichert Cover-up = ja, bietet Beratung an (telefonisch, wenn möglich) und bucht.",
+      "Verspricht nicht, dass das Cover-up sicher klappt, speichert Cover-up = ja, bietet zuerst eine Beratung vor Ort an, erst nachdem du sagst, dass du weit weg wohnst, die telefonische, und bucht.",
   },
   {
     key: "is-it-a-bot",

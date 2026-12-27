@@ -87,12 +87,13 @@ describe("system prompt", () => {
 });
 
 describe("consultation pitch in the prompt", () => {
-  it("stresses a free consultation that also works by phone", () => {
+  it("stresses a free consultation and never pitches the phone", () => {
     const p = buildSystemPrompt(emptyKnowledge(), { modes: ["ON_SITE", "PHONE"], free: true });
-    expect(p).toContain(
-      "dass die Beratung kostenlos, wahlweise vor Ort im Studio oder bequem am Telefon ist",
-    );
-    expect(p).toContain("Die Beratung geht auch telefonisch – erwähne das aktiv");
+    expect(p).toContain("dass die Beratung kostenlos ist");
+    expect(p).not.toContain("am Telefon ist");
+    expect(p).toContain("Biete sie NIE von dir aus an");
+    expect(p).toContain("nicht ins Studio kommen kann");
+    expect(p).not.toContain("kurzes Telefonat");
     expect(p).toContain("Sag nie „unverbindlich“");
   });
 
