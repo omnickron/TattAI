@@ -217,7 +217,7 @@ describe("bot scope: campaign inquiries until the first appointment", () => {
     expect(err).toMatchObject({ status: 409, code: "BOT_DISABLED" });
   });
 
-  it("finishes the booking turn, then hands the chat to the team for good", async () => {
+  it("finishes the booking turn, then only handles cancelling or moving", async () => {
     const l = await lead();
     const c = await botBook(deps, l.id, { startsAt: at(MON, "10:00").toISOString() });
     const after = await prisma.lead.findUniqueOrThrow({ where: { id: l.id } });
@@ -226,11 +226,19 @@ describe("bot scope: campaign inquiries until the first appointment", () => {
     await botSaveTattooSummary(deps, l.id, { motif: "Rose" });
     await botSendMessage(deps, l.id, { text: "Gebucht – bis Montag!" });
     expect(wa.texts).toHaveLength(1);
-    // Later: nothing goes to the bot any more, and it cannot be switched back on
+    // Later: the bot only checks for a request to cancel or move (decision of 27.12.2026),
+    // and it cannot be switched back on
     deps.now = () => new Date(NOW.getTime() + 15 * 60_000);
     await processWhatsAppWebhook(prisma, inbound("in2"), deps.now());
-    expect(await forwarded()).toBe(0);
+    expect(await forwarded()).toBe(1);
     expect(await setBotEnabled(prisma, l.id, true, { userId })).toBe(false);
+    // Once a person took the chat over, the bot does not touch the appointment
+    await prisma.lead.update({
+      where: { id: l.id },
+      data: { botDisabledReason: "HUMAN_TAKEOVER" },
+    });
+    await processWhatsAppWebhook(prisma, inbound("in3"), deps.now());
+    expect(await forwarded()).toBe(1);
     const err = toBotApiError(await botCancel(deps, c.id).catch((e) => e));
     expect(err).toMatchObject({ status: 409, code: "BOT_DISABLED" });
     // Also after the appointment was cancelled

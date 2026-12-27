@@ -400,6 +400,8 @@ model Lead {
 
   // Short memory the built-in bot keeps about the chat (max. 400 characters)
   botMemory               String?
+  // The bot cancelled the booked consultation: until then it may book a new one (27.12.2026)
+  botRebookUntil          DateTime?
   // Why the bot handed the chat over to a person (shown in the app)
   botHandoverNote         String?
   botHandoverAt           DateTime?

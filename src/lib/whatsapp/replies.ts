@@ -5,6 +5,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { classifyError, WhatsAppApiError, type WhatsAppClient } from "./client";
 import {
+  appointmentChangeAllowed,
   botActiveFor,
   finishingBooking,
   isBotAllowed,
@@ -86,7 +87,8 @@ export async function sendBotReply(deps: ReplyDeps, input: { leadId: string; tex
     lead &&
     !confirmation &&
     (!botActiveFor(lead, await isBotGloballyEnabled(deps.prisma)) ||
-      !(await isBotAllowed(deps.prisma, input.leadId)))
+      !(await isBotAllowed(deps.prisma, input.leadId))) &&
+    !(await appointmentChangeAllowed(deps.prisma, input.leadId, (deps.now ?? (() => new Date()))()))
   ) {
     throw new ReplyError("BOT_DISABLED", "Der Bot ist in diesem Chat ausgeschaltet.");
   }
