@@ -240,7 +240,10 @@ export default async function WhatsAppPage() {
               {queue.map((q) => (
                 <li key={q.id} className="flex items-center justify-between gap-2 py-2">
                   <span className="min-w-0">
-                    <Link href={`/leads/${q.lead.id}`} className="font-medium hover:underline">
+                    <Link
+                      href={`/leads/${q.lead.id}?tab=kontakt#chat`}
+                      className="font-medium hover:underline"
+                    >
                       {q.lead.name}
                     </Link>
                     <span className="block text-xs text-ink-soft">
@@ -267,7 +270,10 @@ export default async function WhatsAppPage() {
               <ul className="divide-y divide-line text-xs">
                 {failures.map((f) => (
                   <li key={f.id} className="py-1.5">
-                    <Link href={`/leads/${f.lead.id}`} className="font-medium hover:underline">
+                    <Link
+                      href={`/leads/${f.lead.id}?tab=kontakt#chat`}
+                      className="font-medium hover:underline"
+                    >
                       {f.lead.name}
                     </Link>{" "}
                     <Badge tone={OUTBOUND_STATUS_LABELS.FAILED.tone}>

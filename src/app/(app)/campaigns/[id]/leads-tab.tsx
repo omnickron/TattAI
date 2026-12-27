@@ -104,7 +104,7 @@ export async function LeadsTab({
           {inquiries.map((i) => (
             <li key={i.id}>
               <Link
-                href={`/leads/${i.id}`}
+                href={`/leads/${i.id}${i.manualUnreadAt ? "?tab=kontakt#chat" : ""}`}
                 className="grid gap-x-4 gap-y-1 px-4 py-3 hover:bg-muted/60 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto] md:items-center"
               >
                 <span className="min-w-0">
