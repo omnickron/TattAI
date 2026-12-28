@@ -145,7 +145,8 @@ Nach jeder Phase lauffähigen Stand liefern, bevor die nächste beginnt.
 - Warteliste, wenn keine Slots frei sind.
 
 ## Offene Punkte
-- NEEDL als Meta-Tech-Anbieter: 1. öffentliche Website needl-booker.de (Startseite, Impressum, Datenschutz, Nutzungsbedingungen, Datenlöschung), 2. Unternehmensverifizierung des NEEDL-Portfolios, 3. „Mit Facebook verbinden“ (Embedded Signup) für WhatsApp und Leads, 4. App-Prüfung und Tech-Anbieter-Status. Bis dahin: Leads über Partner-Freigabe der Studio-Seite, WhatsApp über das Portfolio des Studios.
+- **Cashback-Programm mit Wallet-Karte (To-do vom 28.12.2026, größerer Umbau):** Das Studio schickt dem Kunden einen Link (z. B. per WhatsApp), über den er sich für das Programm registriert; danach erscheint in seiner Apple bzw. Google Wallet eine Cashback-Karte. Aussehen pflegt das Studio selbst: Farbe, Logo, Studioname. Das Studio stellt ein, wie viel Prozent Cashback registrierte Kunden auf ihre Tattoo-Umsätze bekommen; das Guthaben wird am Kunden gespeichert, sammelt sich über seine Termine an und lässt sich bei einem späteren Tattoo einlösen. Drei Stufen (Bronze, Silber, Gold) mit steigendem Prozentsatz für treuere Kunden. Vor dem Bau klären: Stufen-Kriterien (Umsatz oder Anzahl Termine), Einlösen (ganz oder teilweise, Verfall), Wallet-Zugänge (Apple-Entwicklerkonto für Pass-Zertifikat, Google Wallet API) und steuerliche Behandlung.
+- NEEDL als Meta-Tech-Anbieter: Website, Unternehmensverifizierung und „Mit Facebook verbinden“ (WhatsApp) sind erledigt (Stand 28.12.2026). Offen: App-Prüfung für whatsapp_business_messaging und whatsapp_business_management (zwei Videos aus der Instanz me.needl-booker.de mit der Meta-Testnummer, danach „App-Review starten“), anschließend Embedded Signup für Leads. Bis dahin: Leads über Partner-Freigabe der Studio-Seite, WhatsApp über das Portfolio des Studios.
 - Texte der WhatsApp-Templates und Einwilligungstext im Formular.
 
 ## Arbeitsweise für Claude Code
