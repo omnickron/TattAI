@@ -686,6 +686,27 @@ describe("cancel and reassign", () => {
     expect(calendar.deleted).toEqual(["evt-1"]);
   });
 
+  it("reassigns outside the target's availability (admin decides), not over a conflict", async () => {
+    // b is only available until 12:00; a takes 14:00 via an exception-free manual entry
+    const c = await createManualConsultation(deps, {
+      leadId: await lead(),
+      tattooerId: ids.a,
+      startsAt: at("20:00"),
+      mode: "ON_SITE",
+    });
+    const moved = await reassignConsultation(deps, c.id, ids.b);
+    expect(moved.tattooerId).toBe(ids.b);
+    const other = await createManualConsultation(deps, {
+      leadId: await lead(),
+      tattooerId: ids.a,
+      startsAt: at("20:00"),
+      mode: "ON_SITE",
+    });
+    await expect(reassignConsultation(deps, other.id, ids.b)).rejects.toMatchObject({
+      code: "NO_TATTOOER_FREE",
+    });
+  });
+
   it("refuses to reassign to someone who is busy", async () => {
     calendar.busy.set(ids.b, [{ start: at("09:00"), end: at("12:00") }]);
     const c = await bookConsultation(deps, {
@@ -694,7 +715,7 @@ describe("cancel and reassign", () => {
       tattooerId: ids.a,
     });
     await expect(reassignConsultation(deps, c.id, ids.b)).rejects.toMatchObject({
-      code: "NO_TATTOOER_FREE",
+      code: "CALENDAR_BUSY",
     });
     expect((await prisma.consultation.findUniqueOrThrow({ where: { id: c.id } })).tattooerId).toBe(
       ids.a,

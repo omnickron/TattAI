@@ -725,26 +725,12 @@ export async function reassignConsultation(
   }
   if (c.tattooerId === newTattooerId) return c;
 
-  const [target] = await loadBookableTattooers(prisma, [newTattooerId]);
-  if (!target)
-    throw new BookingError(
-      "NO_TATTOOER_FREE",
-      "Diese Person ist nicht buchbar (inaktiv oder ohne Kalender).",
-    );
-  const inputs = await buildSlotInputs(
-    deps,
-    [target],
-    new Date(c.startsAt.getTime() - DAY),
-    new Date(c.startsAt.getTime() + DAY),
-  );
-  const slotInput = inputs.get(target.id);
-  // Reassigning an existing booking ignores the minimum notice.
-  if (!slotInput || !isSlotFree(slotInput, c.startsAt, { now: new Date(0), minNoticeMinutes: 0 })) {
-    throw new BookingError(
-      "NO_TATTOOER_FREE",
-      `${target.user.name} ist zu diesem Zeitpunkt nicht frei.`,
-    );
-  }
+  // Chosen by the admin: like a consultation entered by hand, the availability windows do not
+  // apply (the person may not be in the studio by plan); real conflicts still block
+  const target = await profileForManual(prisma, newTattooerId);
+  const endsAt = new Date(c.startsAt.getTime() + target.consultationMinutes * MIN);
+  const conflict = await findConflict(deps, target, c.startsAt, endsAt);
+  if (conflict) throw new BookingError("NO_TATTOOER_FREE", conflict);
 
   const previous = {
     tattooerId: c.tattooerId,
@@ -759,7 +745,7 @@ export async function reassignConsultation(
         where: { id: c.id },
         data: {
           tattooerId: target.id,
-          endsAt: new Date(c.startsAt.getTime() + target.consultationMinutes * MIN),
+          endsAt,
           calendarId: null,
           calendarEventId: null,
         },
