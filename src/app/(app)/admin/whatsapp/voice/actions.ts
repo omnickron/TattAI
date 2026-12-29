@@ -15,6 +15,7 @@ export async function deleteVoiceMemo(id: string): Promise<ActionState> {
   if (!memo) return { ok: false, message: "Nicht gefunden." };
   await prisma.voiceMemo.delete({ where: { id } });
   await rm(voiceFilePath(memo.storagePath), { force: true }).catch(() => undefined);
+  await rm(`${voiceFilePath(memo.storagePath)}.play.m4a`, { force: true }).catch(() => undefined);
   revalidatePath(PATH);
   return { ok: true, message: "Sprachnachricht gelöscht." };
 }
